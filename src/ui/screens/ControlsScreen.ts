@@ -1,17 +1,29 @@
 import type { Messages } from '../../i18n/messages';
+import type { Bindings, PadAction } from '../../input/bindings';
+import { type GamepadFamily, labelsInUse } from '../../input/gamepadNames';
+import type { Settings } from '../../storage/profile';
 import { button, element, setText } from '../dom';
+import { padKey } from '../padLabels';
 
 interface Word {
   word: string;
   name?: string;
 }
 
-type Keys = (string | Word)[];
+type Keys = (string | Word | HTMLElement)[];
+
+export interface GamepadInUse {
+  family: GamepadFamily;
+  bindings: Bindings | null;
+}
 
 const word = (text: string): Word => ({ word: text });
 
 function keyList(keys: Keys): HTMLElement[] {
-  return keys.map((key) => (typeof key === 'string' ? element('kbd', {}, key) : element('span', { class: key.name ?? '' }, key.word)));
+  return keys.map((key) => {
+    if (typeof key === 'string') return element('kbd', {}, key);
+    return 'word' in key ? element('span', { class: key.name ?? '' }, key.word) : key;
+  });
 }
 
 export class ControlsScreen {
@@ -36,19 +48,25 @@ export class ControlsScreen {
     );
   }
 
-  update(messages: Messages): void {
+  update(messages: Messages, settings: Settings, gamepad: GamepadInUse): void {
     setText(this.title, messages.controls);
     this.root.setAttribute('aria-label', messages.controls);
     setText(this.backText, messages.back);
     const or: Word = { word: messages.or, name: 'or' };
+    const onPad = (action: PadAction): Keys =>
+      labelsInUse(gamepad.family, gamepad.bindings, action).flatMap((label, index) => [
+        ...(index > 0 ? [or] : []),
+        padKey(label, messages),
+      ]);
+    const pedals = settings.accelerator === 'pedals';
     const rows: [string, Keys, Keys, Keys][] = [
-      [messages.accelerate, ['↑', or, 'W'], ['RT'], [word(messages.touchAccelerate)]],
-      [messages.brake, ['↓', or, 'S'], ['LT'], [word(messages.brakeShort)]],
-      [messages.steer, ['←', '→', or, 'A', 'D'], [word(messages.stick)], ['◀', '▶']],
-      [messages.drift, [messages.space], ['A', or, 'RB'], [word(messages.driftShort)]],
-      [messages.turbo, ['Shift', or, 'X'], ['X', or, 'LB'], [word(messages.turbo)]],
-      [messages.rescue, ['R'], ['Y'], ['↺']],
-      [messages.pause, ['Esc', or, 'P'], ['Start'], ['II']],
+      [messages.accelerate, ['↑', or, 'W'], onPad('accelerate'), [word(pedals ? messages.gas : messages.touchAccelerate)]],
+      [messages.brake, ['↓', or, 'S'], onPad('brake'), [word(messages.brakeShort)]],
+      [messages.steer, ['←', '→', or, 'A', 'D'], [word(messages.stick)], settings.steering === 'stick' ? [word(messages.steeringStick)] : ['◀', '▶']],
+      [messages.drift, [messages.space], onPad('drift'), [word(messages.driftShort)]],
+      [messages.turbo, ['Shift', or, 'X'], onPad('turbo'), [word(messages.turbo)]],
+      [messages.rescue, ['R'], onPad('rescue'), ['↺']],
+      [messages.pause, ['Esc', or, 'P'], onPad('pause'), ['II']],
     ];
     const head = element(
       'thead',
@@ -74,7 +92,7 @@ export class ControlsScreen {
     );
     this.table.replaceChildren(head, body);
     this.tips.replaceChildren(
-      ...[messages.driftTip, messages.turboTip, messages.shortcutTip].map((tip) => element('li', {}, tip)),
+      ...[messages.driftTip, messages.turboTip, messages.shortcutTip, ...(pedals ? [messages.gasTip] : [])].map((tip) => element('li', {}, tip)),
     );
   }
 }

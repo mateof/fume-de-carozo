@@ -1,5 +1,6 @@
 import type { CarInput } from '../sim/types';
 
+export type MenuCommand = 'up' | 'down' | 'left' | 'right' | 'accept' | 'back' | 'pause';
 export type DriveAction = 'accelerate' | 'brake' | 'left' | 'right' | 'drift' | 'turbo' | 'rescue';
 
 export const KEY_ACTIONS: Readonly<Record<string, DriveAction>> = {
@@ -41,15 +42,25 @@ export const PAD = {
   right: 15,
 } as const;
 
-function shaped(axis: number): number {
+const MENU_BUTTONS: readonly [button: number, command: MenuCommand][] = [
+  [PAD.up, 'up'],
+  [PAD.down, 'down'],
+  [PAD.left, 'left'],
+  [PAD.right, 'right'],
+  [PAD.a, 'accept'],
+  [PAD.b, 'back'],
+  [PAD.start, 'pause'],
+];
+
+export function shaped(axis: number): number {
   const size = Math.abs(axis);
   if (size < DEAD_ZONE) return 0;
   return Math.sign(axis) * Math.min(1, ((size - DEAD_ZONE) / (0.95 - DEAD_ZONE)) ** 1.25);
 }
 
-export function inputFromActions(active: ReadonlySet<DriveAction>, touching: boolean): CarInput {
+export function inputFromActions(active: ReadonlySet<DriveAction>, selfDriven: boolean): CarInput {
   const brake = active.has('brake') ? 1 : 0;
-  const automatic = touching && brake === 0;
+  const automatic = selfDriven && brake === 0;
   return {
     throttle: active.has('accelerate') || automatic ? 1 : 0,
     brake,
@@ -72,6 +83,14 @@ export function inputFromGamepad(pad: GamepadSnapshot): CarInput {
     turbo: pressed(PAD.x) || pressed(PAD.leftShoulder),
     rescue: pressed(PAD.y),
   };
+}
+
+export function commandsFromGamepad(pad: GamepadSnapshot): MenuCommand[] {
+  const [x = 0, y = 0] = pad.axes;
+  const stick: Partial<Record<MenuCommand, boolean>> = { up: y < -0.6, down: y > 0.6, left: x < -0.6, right: x > 0.6 };
+  return MENU_BUTTONS.filter(([button, command]) => pad.buttons[button]?.pressed || stick[command]).map(
+    ([, command]) => command,
+  );
 }
 
 export function mergeInputs(first: CarInput, second: CarInput): CarInput {

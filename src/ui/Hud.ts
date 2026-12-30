@@ -1,5 +1,5 @@
 import type { Messages } from '../i18n/messages';
-import { formatTime } from '../i18n/format';
+import { EMPTY_TIME, formatTime } from '../i18n/format';
 import { element, icon, ICONS, setText } from './dom';
 import { CobMeter } from './CobMeter';
 import type { Minimap } from './Minimap';
@@ -22,7 +22,6 @@ export type NoticeTone = 'plain' | 'good' | 'great' | 'alert';
 
 const NOTICE_SECONDS = 1.5;
 const SPEED_SCALE = 3.6;
-const EMPTY_TIME = '-:--.--';
 
 export class Hud {
   readonly root: HTMLElement;

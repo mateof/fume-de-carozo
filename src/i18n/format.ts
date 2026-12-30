@@ -1,3 +1,5 @@
+export const EMPTY_TIME = '-:--.--';
+
 export function formatTime(seconds: number): string {
   const hundredths = Math.max(0, Math.floor(seconds * 100 + 1e-6));
   const minutes = Math.floor(hundredths / 6000);

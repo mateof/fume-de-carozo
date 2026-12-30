@@ -1,4 +1,4 @@
-import { formatTime } from '../../i18n/format';
+import { EMPTY_TIME, formatTime } from '../../i18n/format';
 import type { Messages } from '../../i18n/messages';
 import { DIFFICULTIES, type Difficulty } from '../../sim/ai/skill';
 import type { Records } from '../../storage/profile';
@@ -9,6 +9,7 @@ export interface MenuActions {
   race(): void;
   openControls(): void;
   openSettings(): void;
+  setUpGamepad(): void;
   chooseDifficulty(difficulty: Difficulty): void;
 }
 
@@ -19,11 +20,13 @@ export class MenuScreen {
   readonly start: HTMLButtonElement;
   readonly controls: HTMLButtonElement;
   readonly settings: HTMLButtonElement;
+  readonly gamepad: HTMLButtonElement;
   private readonly tagline = element('p', { class: 'tagline' });
   private readonly course = element('p', { class: 'course' });
   private readonly raceText = element('span');
   private readonly controlsText = element('span');
   private readonly settingsText = element('span');
+  private readonly gamepadText = element('span');
   private readonly recordRace = element('dd');
   private readonly recordLap = element('dd');
   private readonly recordRaceLabel = element('dt');
@@ -37,6 +40,8 @@ export class MenuScreen {
     this.start = button('primary', () => actions.race(), this.raceText, icon(ICONS.turbo));
     this.controls = button('secondary', () => actions.openControls(), this.controlsText);
     this.settings = button('secondary', () => actions.openSettings(), this.settingsText);
+    this.gamepad = button('secondary offer', () => actions.setUpGamepad(), this.gamepadText);
+    this.gamepad.hidden = true;
     const cob = element('div', { class: 'logo-cob', 'aria-hidden': 'true' });
     for (let i = 0; i < LOGO_KERNELS; i++) {
       const kernel = element('i');
@@ -63,6 +68,7 @@ export class MenuScreen {
           { class: 'menu-more' },
           this.controls,
           this.settings,
+          this.gamepad,
         ),
       ),
       this.course,
@@ -75,10 +81,11 @@ export class MenuScreen {
     setText(this.raceText, messages.race);
     setText(this.controlsText, messages.controls);
     setText(this.settingsText, messages.settings);
+    setText(this.gamepadText, messages.padOffer);
     setText(this.recordRaceLabel, messages.bestRace);
     setText(this.recordLapLabel, messages.bestLap);
     setText(this.recordRace, records.race === null ? messages.noRecord : formatTime(records.race));
-    setText(this.recordLap, records.lap === null ? '-' : formatTime(records.lap));
+    setText(this.recordLap, records.lap === null ? EMPTY_TIME : formatTime(records.lap));
     this.difficulty.translate(
       messages.difficulty,
       { easy: messages.easy, normal: messages.normal, hard: messages.hard },

@@ -1,33 +1,19 @@
 import type { CarInput } from '../sim/types';
-import {
-  type DriveAction,
-  type GamepadSnapshot,
-  inputFromActions,
-  inputFromGamepad,
-  KEY_ACTIONS,
-  mergeInputs,
-  PAD,
-} from './controls';
+import { type DriveAction, inputFromActions, KEY_ACTIONS, type MenuCommand, mergeInputs } from './controls';
+import { Gamepads } from './Gamepads';
 
 export type InputDevice = 'keyboard' | 'gamepad' | 'touch';
-export type MenuCommand = 'up' | 'down' | 'left' | 'right' | 'accept' | 'back' | 'pause';
-
-const MENU_BUTTONS: readonly [button: number, command: MenuCommand][] = [
-  [PAD.up, 'up'],
-  [PAD.down, 'down'],
-  [PAD.left, 'left'],
-  [PAD.right, 'right'],
-  [PAD.a, 'accept'],
-  [PAD.b, 'back'],
-  [PAD.start, 'pause'],
-];
 
 export class InputHub {
   driving = false;
+  selfDriven = true;
+  readonly gamepads = new Gamepads();
   onDevice: (device: InputDevice) => void = () => {};
   onGamepadLost: () => void = () => {};
   private readonly keys = new Set<string>();
   private readonly touches = new Set<DriveAction>();
+  private readonly fingers = new Set<number>();
+  private lean = 0;
   private readonly heldCommands = new Set<MenuCommand>();
   private device: InputDevice = 'keyboard';
 
@@ -35,10 +21,23 @@ export class InputHub {
     window.addEventListener('keydown', (event) => this.onKey(event, true));
     window.addEventListener('keyup', (event) => this.onKey(event, false));
     window.addEventListener('blur', () => this.release());
-    window.addEventListener('gamepaddisconnected', () => this.loseGamepad());
-    window.addEventListener('pointerdown', (event) => {
-      if (event.pointerType === 'touch') this.use('touch');
-    });
+    window.addEventListener('gamepaddisconnected', (event) => this.gamepads.read(event.gamepad?.index));
+    window.addEventListener(
+      'pointerdown',
+      (event) => {
+        if (event.pointerType !== 'touch') return;
+        this.fingers.add(event.pointerId);
+        this.use('touch');
+      },
+      { capture: true },
+    );
+    for (const type of ['pointerup', 'pointercancel'] as const) {
+      window.addEventListener(type, (event) => this.fingers.delete(event.pointerId), { capture: true });
+    }
+    this.gamepads.onLost = () => this.loseGamepad();
+    this.gamepads.onUse = (stillHeld) => {
+      if (!stillHeld || (this.keys.size === 0 && this.fingers.size === 0)) this.use('gamepad');
+    };
   }
 
   get touching(): boolean {
@@ -54,11 +53,17 @@ export class InputHub {
   release(): void {
     this.keys.clear();
     this.touches.clear();
+    this.fingers.clear();
+    this.lean = 0;
   }
 
   press(action: DriveAction, down: boolean): void {
     if (down) this.touches.add(action);
     else this.touches.delete(action);
+  }
+
+  steer(lean: number): void {
+    this.lean = lean;
   }
 
   private onKey(event: KeyboardEvent, down: boolean): void {
@@ -73,47 +78,28 @@ export class InputHub {
   }
 
   private loseGamepad(): void {
-    if (this.device !== 'gamepad' || this.pad()) return;
+    if (this.device !== 'gamepad') return;
     this.release();
     this.onGamepadLost();
   }
 
-  private pad(): GamepadSnapshot | null {
-    if (typeof navigator.getGamepads !== 'function') return null;
-    try {
-      return [...navigator.getGamepads()].find((pad) => pad?.connected && pad.mapping === 'standard') ?? null;
-    } catch {
-      return null;
-    }
-  }
-
   drivingInput(): CarInput {
+    this.gamepads.read();
+    const byTouch = inputFromActions(this.touches, this.touching && this.selfDriven);
     const byHand = mergeInputs(
       inputFromActions(new Set([...this.keys].map((code) => KEY_ACTIONS[code])), false),
-      inputFromActions(this.touches, this.device === 'touch'),
+      { ...byTouch, steer: byTouch.steer || this.lean },
     );
-    const pad = this.pad();
-    if (!pad) return byHand;
-    const byPad = inputFromGamepad(pad);
-    if (byPad.throttle > 0.2 || Math.abs(byPad.steer) > 0.4 || byPad.drift) this.use('gamepad');
-    return mergeInputs(byHand, byPad);
+    const byPad = this.gamepads.drivingInput;
+    return byPad ? mergeInputs(byHand, byPad) : byHand;
   }
 
   menuCommands(): MenuCommand[] {
-    const pad = this.pad();
-    if (!pad) {
-      this.heldCommands.clear();
-      return [];
-    }
-    const fresh: MenuCommand[] = [];
-    const [x = 0, y = 0] = pad.axes;
-    const stick: Partial<Record<MenuCommand, boolean>> = { up: y < -0.6, down: y > 0.6, left: x < -0.6, right: x > 0.6 };
-    for (const [button, command] of MENU_BUTTONS) {
-      const held = (pad.buttons[button]?.pressed ?? false) || stick[command] === true;
-      if (held && !this.heldCommands.has(command)) fresh.push(command);
-      if (held) this.heldCommands.add(command);
-      else this.heldCommands.delete(command);
-    }
+    this.gamepads.read();
+    const held = this.gamepads.heldCommands;
+    const fresh = held.filter((command) => !this.heldCommands.has(command));
+    this.heldCommands.clear();
+    for (const command of held) this.heldCommands.add(command);
     return fresh;
   }
 }

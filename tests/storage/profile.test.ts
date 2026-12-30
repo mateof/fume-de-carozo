@@ -63,4 +63,42 @@ describe('profile', () => {
     expect(settings).toEqual({ ...defaultProfile('gl').settings, difficulty: 'hard', quality: 'low' });
     expect(records.hard).toEqual({ race: null, lap: 31 });
   });
+
+  it('opens a profile saved before there were touch layouts or gamepads', () => {
+    const { settings } = defaultProfile('es');
+    const { language, difficulty, volume, muted, quality, camera, motion } = settings;
+    const old = { language, difficulty, volume, muted, quality, camera, motion };
+    const text = JSON.stringify({ settings: { ...old, volume: 0.25 }, records: { easy: { race: 90, lap: 29 } } });
+    const profile = parseProfile(text, 'gl');
+    expect(profile.settings).toEqual({ ...settings, volume: 0.25 });
+    expect(profile.records.easy).toEqual({ race: 90, lap: 29 });
+    expect(profile.gamepads).toEqual([]);
+  });
+
+  it('checks the touch layout and the screen one by one', () => {
+    const chosen = { steering: 'stick', accelerator: 'pedals', touchPad: 'never', screen: 'landscape' };
+    expect(parseProfile(JSON.stringify({ settings: chosen }), 'gl').settings).toMatchObject(chosen);
+    const broken = { steering: 'wheel', accelerator: 1, touchPad: null, screen: ['landscape'] };
+    expect(parseProfile(JSON.stringify({ settings: broken }), 'gl')).toEqual(defaultProfile('gl'));
+  });
+
+  it('remembers how each gamepad was set up, whatever its name', () => {
+    const store = memoryStore();
+    const first = new ProfileStore('gl', store);
+    first.saveBindings('__proto__', { brake: { kind: 'button', index: 1 } });
+    first.saveBindings('pad', { brake: { kind: 'button', index: 1 } });
+    first.saveBindings('pad', { brake: { kind: 'button', index: 2 } });
+    const second = new ProfileStore('gl', store);
+    expect(second.bindingsFor('__proto__')).toEqual({ brake: { kind: 'button', index: 1 } });
+    expect(second.bindingsFor('pad')).toEqual({ brake: { kind: 'button', index: 2 } });
+    expect(second.bindingsFor('toString')).toBeNull();
+    expect(second.profile.gamepads).toHaveLength(2);
+  });
+
+  it.each([7, {}, [null, 3, { id: 4 }, { id: 'x' }, { id: 'x', bindings: { brake: 'LT' } }]])(
+    'forgets broken gamepads: %j',
+    (gamepads) => {
+      expect(parseProfile(JSON.stringify({ gamepads }), 'gl').gamepads).toEqual([]);
+    },
+  );
 });

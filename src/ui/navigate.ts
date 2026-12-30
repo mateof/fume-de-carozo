@@ -1,10 +1,14 @@
-import type { MenuCommand } from '../input/InputHub';
+import type { MenuCommand } from '../input/controls';
 
 const FOCUSABLE = 'button:not([disabled]), input:not([disabled])';
 
 function stops(screen: HTMLElement): HTMLElement[] {
   const all = [...screen.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((node) => node.offsetParent !== null);
   return all.filter((node) => !(node instanceof HTMLInputElement) || node.type !== 'radio' || node.checked);
+}
+
+function hasValue(node: HTMLElement): boolean {
+  return node instanceof HTMLInputElement && (node.type === 'range' || node.type === 'radio');
 }
 
 function changeValue(node: HTMLElement, step: number): void {
@@ -35,9 +39,10 @@ export function runCommand(screen: HTMLElement, command: MenuCommand): void {
   const focused = document.activeElement;
   if (command === 'up') moveFocus(screen, -1);
   else if (command === 'down') moveFocus(screen, 1);
-  else if (focused instanceof HTMLElement && screen.contains(focused)) {
-    if (command === 'left') changeValue(focused, -1);
-    else if (command === 'right') changeValue(focused, 1);
-    else if (command === 'accept') focused.click();
+  else if (command !== 'back' && command !== 'pause' && focused instanceof HTMLElement && screen.contains(focused)) {
+    const step = command === 'left' ? -1 : 1;
+    if (command === 'accept' && !hasValue(focused)) focused.click();
+    else if (command === 'accept' || !hasValue(focused)) moveFocus(screen, step);
+    else changeValue(focused, step);
   } else if (command === 'accept') moveFocus(screen, 1);
 }
