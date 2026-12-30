@@ -130,7 +130,7 @@ function stepCar(track: Track, state: RaceState, index: number, input: CarInput,
     return;
   }
   const handling = handlingOf(car.vehicle, state.conditions.weather);
-  if (handling.gust > 0) pushSideways(car, wind, handling);
+  if (handling.gust > 0) pushSideways(track, car, wind, handling);
   stepVehicle(track, car, input, handling, index, state.events);
   if (isSubmerged(track, car)) {
     startSinking(car);

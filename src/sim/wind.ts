@@ -1,8 +1,10 @@
 import type { Handling } from './handling';
 import { clamp, lerp, smoothstep, TAU } from './math';
 import { nextRandom } from './random';
+import type { Track } from './track/types';
 import { DT, ENGINE, WIND } from './tuning';
 import type { CarState } from './types';
+import { atFork } from './vehicle';
 
 export interface Wind {
   x: number;
@@ -26,7 +28,8 @@ export function windAt(windSeed: number, tick: number): Wind {
   return { x: Math.cos(direction) * strength, z: Math.sin(direction) * strength };
 }
 
-export function pushSideways(car: CarState, wind: Wind, handling: Handling): void {
+export function pushSideways(track: Track, car: CarState, wind: Wind, handling: Handling): void {
+  if (car.place.road === 'shortcut' || atFork(track, car)) return;
   const sideX = -Math.sin(car.heading);
   const sideZ = Math.cos(car.heading);
   const exposure = clamp(Math.hypot(car.vx, car.vz) / ENGINE.topSpeed, 0, 1) * (car.airborne ? WIND.airShare : 1);

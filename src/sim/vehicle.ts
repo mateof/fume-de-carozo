@@ -70,7 +70,7 @@ function speedThroughWater(car: CarState, input: CarInput, forward: number, hand
   return longitudinalSpeed(car, input, forward, handling) * decay(handling.waterDrag, DT);
 }
 
-function atFork(track: Track, car: CarState): boolean {
+export function atFork(track: Track, car: CarState): boolean {
   const { leavesAt } = track.definition.shortcut;
   return car.place.road === 'main' && Math.abs(car.place.distance - leavesAt) < STEERING.forkFreedom;
 }

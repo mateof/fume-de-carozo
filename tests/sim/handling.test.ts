@@ -60,6 +60,28 @@ describe('handling', () => {
     expect(verge('tractor')).toBeGreaterThan(verge('lura') + 5);
   });
 
+  it('charges the drift of the pot sooner', () => {
+    const charged = (vehicle: VehicleId): number => {
+      const race = startedRace(1, 1, { vehicles: [vehicle] });
+      putCar(race.cars[0], 120, 7, 40);
+      run(race, 0.3, () => input({ throttle: 1, steer: -1, drift: true }));
+      return race.cars[0].drift.charge;
+    };
+    expect(charged('pota')).toBeGreaterThan(charged('lura') * 1.2);
+  });
+
+  it('makes the turbo of the granary last and the one of the motorcart run out', () => {
+    const left = (vehicle: VehicleId): number => {
+      const race = startedRace(1, 1, { vehicles: [vehicle] });
+      putCar(race.cars[0], 20, 0, 40);
+      race.cars[0].turbo = 1;
+      run(race, 1, () => input({ throttle: 1, turbo: true }));
+      return race.cars[0].turbo;
+    };
+    expect(left('horreo')).toBeGreaterThan(left('lura') + 0.08);
+    expect(left('motocarro')).toBeLessThan(left('lura') - 0.06);
+  });
+
   it('brakes worse in snow, less so with the tractor', () => {
     const left = (vehicle: VehicleId, weather: WeatherId): number => speedAfter(vehicle, weather, 0, 45, 0.5, 0);
     const lost = (vehicle: VehicleId): number => left(vehicle, 'snow') - left(vehicle, 'drizzle');

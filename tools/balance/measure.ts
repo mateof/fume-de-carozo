@@ -5,14 +5,16 @@ import { handlingOf } from '../../src/sim/handling';
 import { createRace, stepRace } from '../../src/sim/race';
 import type { Track } from '../../src/sim/track/types';
 import { TICK_RATE } from '../../src/sim/tuning';
-import type { VehicleId } from '../../src/sim/vehicles';
-import type { WeatherId } from '../../src/sim/weather';
+import { VEHICLES, type VehicleId } from '../../src/sim/vehicles';
+import { WEATHERS, type WeatherId } from '../../src/sim/weather';
 
 const LIMIT_TICKS = TICK_RATE * 240;
 
 export const PILOTS = {
   good: { ...skillFor(1), shortcut: 0 },
   average: { ...skillFor(0.5), shortcut: 0 },
+  goodJumping: { ...skillFor(1), shortcut: 1 },
+  averageJumping: { ...skillFor(0.5), shortcut: 1 },
 } satisfies Record<string, DriverSkill>;
 
 export interface SoloResult {
@@ -37,4 +39,16 @@ export function raceAlone(
     falls += race.events.filter((event) => event.type === 'splash').length;
   }
   return { time: race.cars[0].finishedAt ?? Infinity, falls };
+}
+
+export function spreadBetweenVehicles(track: Track, routes: Routes, skill: DriverSkill, seed: number): number {
+  const shares = new Map(VEHICLES.map((vehicle) => [vehicle, 0]));
+  for (const weather of WEATHERS) {
+    const times = VEHICLES.map((vehicle) => raceAlone(track, routes, vehicle, weather, skill, seed).time);
+    const average = times.reduce((sum, time) => sum + time, 0) / times.length;
+    VEHICLES.forEach((vehicle, index) => {
+      shares.set(vehicle, shares.get(vehicle)! + times[index] / average / WEATHERS.length);
+    });
+  }
+  return Math.max(...shares.values()) - Math.min(...shares.values());
 }

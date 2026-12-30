@@ -3,7 +3,9 @@ import { createField, FIELD_SIZE, fieldInputs, paceField } from '../../src/sim/a
 import { handlingOf } from '../../src/sim/handling';
 import { angleDelta } from '../../src/sim/math';
 import { isInPuddle } from '../../src/sim/puddles';
-import { createRace, IDLE_INPUT, stepRace } from '../../src/sim/race';
+import { WIND } from '../../src/sim/tuning';
+import { createRace, IDLE_INPUT, stepRace, type RaceOptions } from '../../src/sim/race';
+import type { PuddleDefinition } from '../../src/sim/track/types';
 import type { RaceState } from '../../src/sim/types';
 import { VEHICLES, type VehicleId } from '../../src/sim/vehicles';
 import { speedOf } from '../../src/sim/vehicle';
@@ -42,6 +44,19 @@ describe('puddles', () => {
     expect(crossed('storm', 0).speed).toBeLessThan(crossed('drizzle', 0).speed - 1);
     expect(wet.speed).toBeGreaterThan(dry.speed * 0.85);
     expect(crossed('storm', 0).slip).toBeLessThan(0.05);
+  });
+
+  it('slow down a car that slides through them', () => {
+    const slid = (weather: WeatherId, puddles: PuddleDefinition[]): number => {
+      const course = { ...track, definition: { ...track.definition, puddles } };
+      const race = startedRace(1, 1, { weather });
+      const [car] = race.cars;
+      putCar(car, puddle.distance - puddle.radius, puddle.lateral, 40);
+      for (let tick = 0; tick < 9; tick++) stepRace(course, race, [input({ throttle: 1, steer: 1, drift: true })]);
+      expect(car.drift.direction).toBe(1);
+      return speedOf(car);
+    };
+    expect(slid('storm', track.definition.puddles)).toBeLessThan(slid('storm', []) - 1);
   });
 
   it('hardly bother the boat', () => {
@@ -100,21 +115,58 @@ describe('wind', () => {
     expect(race.conditions.windSeed).toBe(5);
   });
 
-  function shove(vehicle: VehicleId, speed: number, airborne = false): number {
+  function shove(vehicle: VehicleId, speed: number, airborne = false, road = track.main): number {
     const race = startedRace(1, 1, { vehicles: [vehicle], weather: 'wind' });
     const [car] = race.cars;
-    putCar(car, 20, 0, speed);
+    putCar(car, 30, 0, speed, 0, road);
     car.airborne = airborne;
     const { vx, vz } = car;
-    pushSideways(car, { x: -Math.sin(car.heading), z: Math.cos(car.heading) }, handlingOf(vehicle, 'wind'));
+    pushSideways(track, car, { x: -Math.sin(car.heading), z: Math.cos(car.heading) }, handlingOf(vehicle, 'wind'));
     return Math.hypot(car.vx - vx, car.vz - vz);
   }
 
   it('pushes a light vehicle more than a heavy one, less in the air and nothing when still', () => {
-    expect(shove('carretilla', 40)).toBeCloseTo(shove('horreo', 40) * 4, 6);
-    expect(shove('lura', 40, true)).toBeCloseTo(shove('lura', 40) * 0.4, 6);
+    expect(shove('carretilla', 40)).toBeCloseTo(shove('horreo', 40) * 2, 6);
+    expect(shove('lura', 40, true)).toBeCloseTo(shove('lura', 40) * WIND.airShare, 6);
     expect(shove('lura', 20)).toBeCloseTo(shove('lura', 40) / 2, 6);
     expect(shove('lura', 0)).toBe(0);
+  });
+
+  it('leaves the shortcut sheltered so that no gust decides a jump', () => {
+    expect(shove('carretilla', 40, false, track.shortcut)).toBe(0);
+    expect(shove('carretilla', 40, true, track.shortcut)).toBe(0);
+  });
+
+  function carriedAway(options: Partial<RaceOptions>, prepare?: (race: RaceState) => void): { x: number; z: number } {
+    const race = startedRace(1, 5, options);
+    prepare?.(race);
+    race.tick = 400;
+    putCar(race.cars[0], 1600, 0, 47);
+    run(race, 2.5, () => input({ throttle: 1 }));
+    return { x: race.cars[0].x, z: race.cars[0].z };
+  }
+  const apart = (a: { x: number; z: number }, b: { x: number; z: number }): number => Math.hypot(a.x - b.x, a.z - b.z);
+
+  it('moves a car more than a metre if nobody corrects it during a crosswind', () => {
+    const calm = carriedAway({ weather: 'drizzle' });
+    const moved = Array.from({ length: 12 }, (_, windSeed) => apart(carriedAway({ weather: 'wind', windSeed }), calm));
+    expect(moved.filter((metres) => metres > 1).length).toBeGreaterThan(3);
+    expect(Math.max(...moved)).toBeLessThan(6);
+  });
+
+  it('changes the course with the seed of the wind and not with the seed of the race', () => {
+    const spendSeedOnOil = (race: RaceState): void => {
+      const fresh = structuredClone(race.cars[0]);
+      const [oil] = track.definition.oils;
+      putCar(race.cars[0], oil.distance - 3, oil.lateral, 40);
+      run(race, 0.2, () => input());
+      expect(race.seed).not.toBe(5);
+      race.cars[0] = fresh;
+    };
+    const windy = carriedAway({ weather: 'wind', windSeed: 2 });
+    expect(carriedAway({ weather: 'wind', windSeed: 2 }, spendSeedOnOil)).toEqual(windy);
+    const others = [3, 4, 6].map((windSeed) => apart(carriedAway({ weather: 'wind', windSeed }), windy));
+    expect(Math.max(...others)).toBeGreaterThan(0.5);
   });
 });
 

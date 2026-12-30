@@ -3,6 +3,8 @@ import { angleDelta, approach, clamp, lerp, wrap } from '../math';
 import { driftLevel, driftTurnScale } from '../drift';
 import { obstacleLateral } from '../obstacles';
 import { nextRandom, type RandomSource } from '../random';
+import { recommendedTurbo } from '../shortcut';
+import { roadOf } from '../track/locate';
 import type { Track } from '../track/types';
 import { CAR, DRIFT, DT } from '../tuning';
 import type { CarInput, CarState, RaceState } from '../types';
@@ -31,6 +33,10 @@ const SAVING_DISTANCE = 450;
 const AVOID_AHEAD = 62;
 const OFFSET_RATE = 12;
 const PUDDLE_WARNING = 0.7;
+const RUN_UP = 34;
+const FORK_LENGTH = 40;
+const JUMP_LATERAL = 1.8;
+const JUMP_ANGLE = 0.07;
 
 export function createDriver(skill: DriverSkill, seed: number): DriverState {
   const driver: DriverState = {
@@ -68,14 +74,14 @@ function nearestPoint(line: DrivingLine, car: CarState, hint: number): number {
   return hint >= 0 && bestDistance > 30 ** 2 ? nearestPoint(line, car, -1) : best;
 }
 
-function chooseRoute(track: Track, lines: DrivingLines, driver: DriverState, car: CarState): void {
+function chooseRoute(track: Track, lines: DrivingLines, driver: DriverState, handling: Handling, car: CarState): void {
   const { shortcut } = track.definition;
   const toFork = shortcut.leavesAt - car.place.distance;
   const approaching = car.place.road === 'main' && toFork > 0 && toFork < DECISION_DISTANCE;
   if (approaching && !driver.decided) {
     driver.decided = true;
     const wants = nextRandom(driver) < driver.skill.shortcut;
-    if (wants && car.turbo > shortcut.minTurbo) {
+    if (wants && car.turbo > recommendedTurbo(track, handling)) {
       driver.route = 'shortcut';
       driver.lineIndex = nearestPoint(lines.shortcut, car, -1);
     }
@@ -94,6 +100,24 @@ function chooseRoute(track: Track, lines: DrivingLines, driver: DriverState, car
 
 function pointAhead(line: DrivingLine, index: number, metres: number): LinePoint {
   return line.points[(index + Math.round(metres / line.spacing)) % line.points.length];
+}
+
+function isRunningUp(track: Track, driver: DriverState, car: CarState): boolean {
+  return (
+    driver.route === 'shortcut' &&
+    car.place.road === 'shortcut' &&
+    car.place.distance < track.definition.shortcut.gap.from
+  );
+}
+
+function isLinedUp(track: Track, car: CarState): boolean {
+  const { tx, tz } = roadOf(track, car.place.road).samples[car.place.index];
+  const road = Math.atan2(tz, tx);
+  return (
+    Math.abs(car.place.lateral) < JUMP_LATERAL &&
+    Math.abs(angleDelta(road, Math.atan2(car.vz, car.vx))) < JUMP_ANGLE &&
+    Math.abs(angleDelta(road, car.heading)) < JUMP_ANGLE
+  );
 }
 
 function sidestep(target: number, blocked: number, clearance: number, limit: number): number {
@@ -119,7 +143,8 @@ function wantedOffset(
   const limit = point.halfWidth - 1.2;
   const { skill } = driver;
   driver.wanderPhase += DT;
-  let lateral = point.lateral + Math.sin(driver.wanderPhase * 0.9) * skill.wander;
+  const middle = isRunningUp(track, driver, car) ? 0 : point.lateral;
+  let lateral = middle + Math.sin(driver.wanderPhase * 0.9) * skill.wander;
 
   for (const puddle of handling.soaked ? track.definition.puddles : []) {
     if (puddle.road !== car.place.road) continue;
@@ -204,10 +229,13 @@ function wantsTurbo(
   handling: Handling,
   speed: number,
 ): boolean {
-  const jumping = driver.route === 'shortcut' && car.place.road === 'shortcut' && car.place.distance < track.definition.shortcut.gap.from;
-  if (jumping) return true;
+  if (isRunningUp(track, driver, car)) {
+    const left = track.definition.shortcut.gap.from - car.place.distance;
+    return left < RUN_UP || isLinedUp(track, car);
+  }
   const { skill } = driver;
   const toFork = track.definition.shortcut.leavesAt - car.place.distance;
+  if (driver.route === 'shortcut' && toFork > -FORK_LENGTH && toFork < DECISION_DISTANCE) return false;
   const savingForJump = skill.shortcut > 0.2 && toFork > 0 && toFork < SAVING_DISTANCE;
   const enough = driver.boosting ? car.turbo > 0.02 : car.turbo > (savingForJump ? 0.9 : skill.turboReserve + 0.1);
   if (!enough || car.drift.direction !== 0) return false;
@@ -244,7 +272,7 @@ export function decideInput(
 ): CarInput {
   const car = state.cars[carIndex];
   const handling = handlingOf(car.vehicle, state.conditions.weather);
-  chooseRoute(track, lines, driver, car);
+  chooseRoute(track, lines, driver, handling, car);
   const line = lines[driver.route];
   driver.lineIndex = nearestPoint(line, car, driver.lineIndex);
 

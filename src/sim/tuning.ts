@@ -86,13 +86,13 @@ export const PUDDLE = {
 };
 
 export const WIND = {
-  interval: 7,
+  interval: 6,
   shortest: 1.8,
   longest: 3.4,
   rise: 0.6,
-  weakest: 0.55,
+  weakest: 0.7,
   veer: 1.2,
-  airShare: 0.4,
+  airShare: 0.12,
 };
 
 export const CAR = {
@@ -101,7 +101,6 @@ export const CAR = {
   circleRadius: 1.12,
   circleOffset: 1.05,
   height: 1.2,
-  mass: 1,
 };
 
 export const IMPACT = {

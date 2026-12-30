@@ -47,7 +47,7 @@ function resolve(vehicle: VehicleSpec, weather: WeatherSpec): Handling {
     turboDrain: TURBO.drain * vehicle.turboDrain,
     turboRecharge: TURBO.recharge * vehicle.turboRecharge,
     turboDriftRecharge: TURBO.driftRecharge * vehicle.turboRecharge,
-    gust: weather.gust / vehicle.mass,
+    gust: weather.gust / Math.sqrt(vehicle.mass),
     sight: weather.sight,
     waterDrag: 0,
     soaked: null,

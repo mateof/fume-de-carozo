@@ -30,5 +30,5 @@ export const WEATHER_SPECS: Record<WeatherId, WeatherSpec> = {
   storm: { ...REFERENCE, turn: 0.9, brake: 0.8, traction: 0.95, grip: 0.7, hold: 'wetHold', puddles: true },
   fog: { ...REFERENCE, turn: 0.97, sight: 0.55 },
   snow: { ...REFERENCE, turn: 0.82, brake: 0.65, traction: 0.9, grip: 0.55, hold: 'snowHold' },
-  wind: { ...REFERENCE, turn: 0.96, grip: 0.9, gust: 3.5 },
+  wind: { ...REFERENCE, turn: 0.96, grip: 0.9, gust: 16 },
 };

@@ -6,7 +6,7 @@ import { WEATHERS } from '../../src/sim/weather';
 import { PILOTS, raceAlone } from './measure';
 
 const TRACKS = [peiraoVello];
-const SEEDS = [1, 2, 3];
+const SEEDS = (process.argv[2] ?? '1,2,3').split(',').map(Number);
 const TIME_PER_TOP_SPEED = 1.1;
 
 function mean(values: number[]): number {
