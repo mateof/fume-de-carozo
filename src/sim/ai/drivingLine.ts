@@ -1,3 +1,4 @@
+import { handlingOf, type Handling } from '../handling';
 import { angleDelta, clamp, lerp } from '../math';
 import { driftTurnScale } from '../drift';
 import { mainDistanceOf } from '../track/locate';
@@ -6,7 +7,7 @@ import { CAR, DRIFT, ENGINE } from '../tuning';
 import type { RoadName } from '../types';
 import { yawLimit } from '../vehicle';
 
-export interface LinePoint {
+export interface RoutePoint {
   road: RoadName;
   roadDistance: number;
   mainDistance: number;
@@ -17,7 +18,20 @@ export interface LinePoint {
   lateral: number;
   halfWidth: number;
   curvature: number;
+}
+
+export interface LinePoint extends RoutePoint {
   speed: number;
+}
+
+export interface Route {
+  points: RoutePoint[];
+  spacing: number;
+}
+
+export interface Routes {
+  main: Route;
+  shortcut: Route;
 }
 
 export interface DrivingLine {
@@ -117,26 +131,28 @@ function nodeZ(node: RouteNode): number {
   return node.sample.z + node.sample.tx * node.offset;
 }
 
-export function cornerSpeed(curvature: number): number {
+export function cornerSpeed(curvature: number, handling: Handling): number {
   const bend = Math.abs(curvature);
-  let speed = ENGINE.topSpeed * 1.35;
+  let speed = handling.topSpeed * 1.35;
   while (speed > MIN_CORNER_SPEED) {
-    const grip = yawLimit(speed) * GRIP_USE;
+    const grip = yawLimit(speed, handling) * GRIP_USE;
     const drift =
-      speed > DRIFT.minSpeed ? (DRIFT.baseTurn + DRIFT.steerTurn) * driftTurnScale(speed) * DRIFT_USE : 0;
+      speed > DRIFT.minSpeed
+        ? (DRIFT.baseTurn + DRIFT.steerTurn) * driftTurnScale(speed) * handling.driftTurn * DRIFT_USE
+        : 0;
     if (bend * speed <= Math.max(grip, drift)) break;
     speed -= 0.5;
   }
   return speed;
 }
 
-function toLine(nodes: RouteNode[], spacing: number): DrivingLine {
+function toRoute(nodes: RouteNode[], spacing: number): Route {
   const count = nodes.length;
   const at = (index: number): RouteNode => nodes[(index + count) % count];
   const headings = nodes.map((_, i) =>
     Math.atan2(nodeZ(at(i + 1)) - nodeZ(at(i - 1)), nodeX(at(i + 1)) - nodeX(at(i - 1))),
   );
-  const points: LinePoint[] = nodes.map((node, i) => {
+  const points = nodes.map((node, i) => {
     const before = at(i - CURVE_SPAN);
     const after = at(i + CURVE_SPAN);
     const span = Math.hypot(nodeX(after) - nodeX(before), nodeZ(after) - nodeZ(before));
@@ -153,18 +169,24 @@ function toLine(nodes: RouteNode[], spacing: number): DrivingLine {
       lateral: node.offset,
       halfWidth: node.sample.halfWidth,
       curvature,
-      speed: cornerSpeed(curvature),
     };
   });
+  return { points, spacing };
+}
+
+function paceRoute({ points: shape, spacing }: Route, handling: Handling): DrivingLine {
+  const count = shape.length;
+  const braking = BRAKING * (handling.brake / ENGINE.brake);
+  const points = shape.map((point) => ({ ...point, speed: cornerSpeed(point.curvature, handling) }));
   for (let i = count * 2 - 1; i >= 0; i--) {
     const point = points[i % count];
     const next = points[(i + 1) % count];
-    point.speed = Math.min(point.speed, Math.sqrt(next.speed ** 2 + 2 * BRAKING * spacing));
+    point.speed = Math.min(point.speed, Math.sqrt(next.speed ** 2 + 2 * braking * spacing));
   }
   return { points, spacing };
 }
 
-export function buildDrivingLines(track: Track): DrivingLines {
+export function buildRoutes(track: Track): Routes {
   const { main, shortcut, definition } = track;
   const { leavesAt, joinsAt } = definition.shortcut;
   const mainNodes = nodesOf(track, main, 0, main.length);
@@ -177,5 +199,13 @@ export function buildDrivingLines(track: Track): DrivingLines {
     keepClearOfHazards(track, nodes);
     straighten(nodes);
   }
-  return { main: toLine(mainNodes, main.spacing), shortcut: toLine(shortcutNodes, main.spacing) };
+  return { main: toRoute(mainNodes, main.spacing), shortcut: toRoute(shortcutNodes, main.spacing) };
+}
+
+export function paceRoutes(routes: Routes, handling: Handling): DrivingLines {
+  return { main: paceRoute(routes.main, handling), shortcut: paceRoute(routes.shortcut, handling) };
+}
+
+export function buildDrivingLines(track: Track): DrivingLines {
+  return paceRoutes(buildRoutes(track), handlingOf('lura', 'drizzle'));
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { groundHeight, isOverWater } from '../../src/sim/track/ground';
 import { placeOnRoad, poseAt, roadOf } from '../../src/sim/track/locate';
+import { CAR } from '../../src/sim/tuning';
 import { track } from './helpers';
 
 const { definition, main, shortcut } = track;
@@ -54,8 +55,8 @@ describe('track', () => {
   });
 
   it('puts every hazard, ramp and crate on the road', () => {
-    const { ramps, oils, crates, obstacles } = definition;
-    const fixed = [...ramps, ...oils, ...crates].map(({ road, distance, lateral }) => ({ road, distance, lateral }));
+    const { ramps, oils, puddles, crates, obstacles } = definition;
+    const fixed = [...ramps, ...oils, ...puddles, ...crates].map(({ road, distance, lateral }) => ({ road, distance, lateral }));
     const all = fixed.concat(
       obstacles.flatMap((item) =>
         'lateral' in item
@@ -81,6 +82,23 @@ describe('track', () => {
       const to = 'lateral' in item ? item.lateral : Math.max(item.fromLateral, item.toLateral);
       const widest = Math.max(from - item.radius + halfWidth, halfWidth - to - item.radius);
       expect(widest).toBeGreaterThan(3.4);
+    });
+  });
+
+  it('always leaves a dry lane beside every puddle', () => {
+    definition.puddles.forEach((puddle) => {
+      const { halfWidth } = poseAt(roadOf(track, puddle.road), puddle.distance);
+      expect(halfWidth + Math.abs(puddle.lateral) - puddle.radius).toBeGreaterThan(CAR.halfWidth * 4);
+    });
+  });
+
+  it('keeps the puddles away from the starting grid and from every other hazard', () => {
+    const { ramps, oils, obstacles, puddles } = definition;
+    puddles.forEach((puddle) => {
+      expect(puddle.distance).toBeLessThan(main.length - 60);
+      [...ramps, ...oils, ...obstacles]
+        .filter(({ road }) => road === puddle.road)
+        .forEach(({ distance }) => expect(Math.abs(distance - puddle.distance)).toBeGreaterThan(25));
     });
   });
 

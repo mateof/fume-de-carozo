@@ -10,6 +10,7 @@ import { speedOf } from '../../src/sim/vehicle';
 import { input, lines, putCar, run, startedRace, track } from './helpers';
 
 const LIMIT_TICKS = 60 * 180;
+const fieldLines = new Array(FIELD_SIZE).fill(lines);
 
 function raceField(
   difficulty: Difficulty,
@@ -20,7 +21,7 @@ function raceField(
   const field = createField(difficulty, seed, null);
   const race = createRace(track, { seed, cars: FIELD_SIZE });
   while (race.phase !== 'finished' && race.tick < ticks) {
-    stepRace(track, race, fieldInputs(track, lines, race, field, IDLE_INPUT));
+    stepRace(track, race, fieldInputs(track, fieldLines, race, field, IDLE_INPUT));
     watch?.(race);
   }
   return race;
@@ -102,7 +103,7 @@ describe('determinism', () => {
     const race = createRace(track, { seed: 5, cars: FIELD_SIZE });
     const advance = (state: RaceState, drivers: typeof field, ticks: number): void => {
       for (let i = 0; i < ticks; i++) {
-        stepRace(track, state, fieldInputs(track, lines, state, drivers, IDLE_INPUT));
+        stepRace(track, state, fieldInputs(track, fieldLines, state, drivers, IDLE_INPUT));
       }
     };
     advance(race, field, 1200);
@@ -188,7 +189,7 @@ describe('laps', () => {
     const race = createRace(track, { seed: 4, cars: FIELD_SIZE });
     const cheater = race.cars[PLAYER_SLOT];
     while (race.cars.some((car, index) => index !== PLAYER_SLOT && car.finishedAt === null)) {
-      stepRace(track, race, fieldInputs(track, lines, race, field, input({ throttle: 1 })));
+      stepRace(track, race, fieldInputs(track, fieldLines, race, field, input({ throttle: 1 })));
       if (race.phase === 'racing' && race.tick % 120 === 0) putCar(cheater, race.tick % 240 === 0 ? 1540 : 100, 0, 45);
       expect(race.tick).toBeLessThan(LIMIT_TICKS);
     }

@@ -80,6 +80,21 @@ export const OIL = {
   wobble: 1.5,
 };
 
+export const PUDDLE = {
+  turn: 0.8,
+  drag: 0.6,
+};
+
+export const WIND = {
+  interval: 7,
+  shortest: 1.8,
+  longest: 3.4,
+  rise: 0.6,
+  weakest: 0.55,
+  veer: 1.2,
+  airShare: 0.4,
+};
+
 export const CAR = {
   halfLength: 2.1,
   halfWidth: 1,

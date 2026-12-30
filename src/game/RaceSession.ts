@@ -1,11 +1,12 @@
 import { blendPoses, type CarPose, poseOf } from '../render/cars/pose';
-import type { DrivingLines } from '../sim/ai/drivingLine';
+import type { DrivingLines, Routes } from '../sim/ai/drivingLine';
 import {
   createField,
   createSubstitute,
   type DriverField,
   FIELD_SIZE,
   fieldInputs,
+  paceField,
   PLAYER_SLOT,
 } from '../sim/ai/field';
 import type { Difficulty } from '../sim/ai/skill';
@@ -27,17 +28,19 @@ export class RaceSession {
   readonly state: RaceState;
   inputs: CarInput[] = [];
   private readonly field: DriverField;
+  private readonly lines: DrivingLines[];
   private before: CarPose[];
   private after: CarPose[];
   private pending = 0;
 
   constructor(
     private readonly track: Track,
-    private readonly lines: DrivingLines,
+    routes: Routes,
     readonly options: SessionOptions,
   ) {
     this.field = createField(options.difficulty, options.seed, options.withPlayer ? PLAYER_SLOT : null);
     this.state = createRace(track, { seed: options.seed, cars: FIELD_SIZE, laps: options.laps });
+    this.lines = paceField(routes, this.state);
     this.after = this.state.cars.map(poseOf);
     this.before = this.after;
   }

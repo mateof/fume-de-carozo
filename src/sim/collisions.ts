@@ -7,6 +7,7 @@ import { findRampContact } from './track/rampWalls';
 import type { Track } from './track/types';
 import { CAR, DRIFT, DT, IMPACT } from './tuning';
 import type { CarState, RaceState, SimEvent } from './types';
+import { VEHICLE_SPECS } from './vehicles';
 
 const CIRCLE_SIDES = [1, -1] as const;
 
@@ -65,10 +66,16 @@ export function collideWithRamps(track: Track, car: CarState, index: number, eve
   }
 }
 
+function massOf(car: CarState): number {
+  return VEHICLE_SPECS[car.vehicle].mass;
+}
+
 function collidePair(a: CarState, b: CarState, first: number, second: number, events: SimEvent[]): void {
   if (Math.abs(a.y - b.y) > CAR.height) return;
   if ((a.x - b.x) ** 2 + (a.z - b.z) ** 2 > (4 * CAR.circleRadius) ** 2) return;
   const reach = CAR.circleRadius * 2;
+  const shareA = massOf(b) / (massOf(a) + massOf(b));
+  const shareB = massOf(a) / (massOf(a) + massOf(b));
   for (const sideA of CIRCLE_SIDES) {
     for (const sideB of CIRCLE_SIDES) {
       const ax = circleX(a, sideA);
@@ -79,18 +86,18 @@ function collidePair(a: CarState, b: CarState, first: number, second: number, ev
       if (distance >= reach) continue;
       const nx = distance > 0.001 ? (bx - ax) / distance : 1;
       const nz = distance > 0.001 ? (bz - az) / distance : 0;
-      const push = (reach - distance) / 2;
-      a.x -= nx * push;
-      a.z -= nz * push;
-      b.x += nx * push;
-      b.z += nz * push;
+      const overlap = reach - distance;
+      a.x -= nx * overlap * shareA;
+      a.z -= nz * overlap * shareA;
+      b.x += nx * overlap * shareB;
+      b.z += nz * overlap * shareB;
       const closing = (b.vx - a.vx) * nx + (b.vz - a.vz) * nz;
       if (closing >= 0) continue;
-      const impulse = (-(1 + IMPACT.carBounce) * closing) / 2;
-      a.vx -= nx * impulse;
-      a.vz -= nz * impulse;
-      b.vx += nx * impulse;
-      b.vz += nz * impulse;
+      const change = -(1 + IMPACT.carBounce) * closing;
+      a.vx -= nx * change * shareA;
+      a.vz -= nz * change * shareA;
+      b.vx += nx * change * shareB;
+      b.vz += nz * change * shareB;
       if (-closing > 2) {
         const at = { x: (ax + bx) / 2, y: a.y, z: (az + bz) / 2 };
         events.push({ type: 'bump', car: first, other: second, strength: -closing, ...at });
@@ -156,7 +163,7 @@ export function collideWithCrates(track: Track, state: RaceState): void {
       );
       if (!hit) return;
       const speed = Math.hypot(car.vx, car.vz);
-      const kept = speedKeptAfterCrate(speed);
+      const kept = speedKeptAfterCrate(speed, massOf(car));
       car.vx *= kept;
       car.vz *= kept;
       crate.hiddenFor = IMPACT.crateReturn;
@@ -165,6 +172,6 @@ export function collideWithCrates(track: Track, state: RaceState): void {
   });
 }
 
-function speedKeptAfterCrate(speed: number): number {
-  return 1 - (1 - IMPACT.crateSpeedKept) * clamp(speed / 20, 0, 1);
+function speedKeptAfterCrate(speed: number, mass: number): number {
+  return 1 - ((1 - IMPACT.crateSpeedKept) / mass) * clamp(speed / 20, 0, 1);
 }

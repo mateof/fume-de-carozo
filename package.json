@@ -14,6 +14,7 @@
     "test": "vitest run",
     "build": "vite build",
     "preview": "vite preview",
+    "balance": "node tools/balance/run.mjs",
     "check": "npm run typecheck && npm test && npm run build"
   },
   "dependencies": {
