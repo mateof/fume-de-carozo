@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="gl">
+  <head>
+    <meta charset="utf-8" />
+    <title>Fume de Carozo: portada</title>
+    <style>
+      body {
+        display: grid;
+        place-items: center;
+        gap: 1rem;
+        margin: 1rem;
+        background: #06151a;
+        color: #eef3e6;
+        font-family: system-ui, sans-serif;
+      }
+      a {
+        color: #ffc928;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="cover" width="600" height="800"></canvas>
+    <a id="save" download="cover.png">cover.png</a>
+    <script type="module" src="./cover.ts"></script>
+  </body>
+</html>
