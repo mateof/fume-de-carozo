@@ -128,15 +128,32 @@ export function hangingBuoy(): BufferGeometry {
     .build();
 }
 
-export function forklift(): BufferGeometry {
-  return new ShapeBuilder()
-    .box([2.3, 0.95, 1.6], PALETTE.maize, { at: [-0.1, 0.8, 0], glow: 0.25 })
-    .box([1, 0.35, 1.5], 0x26363a, { at: [-0.9, 1.45, 0] })
-    .box([1.3, 0.1, 1.5], 0x26363a, { at: [-0.2, 2.4, 0] })
-    .box([0.12, 2.4, 1.3], 0x26363a, { at: [1.15, 1.4, 0] })
-    .box([1.3, 0.1, 0.24], PALETTE.granite, { at: [1.8, 0.35, -0.4] })
-    .box([1.3, 0.1, 0.24], PALETTE.granite, { at: [1.8, 0.35, 0.4] })
-    .box([1.2, 0.9, 1.3], 0xd8742c, { at: [1.85, 0.85, 0] })
-    .sphere(0.24, PALETTE.ember, { at: [-0.2, 2.6, 0], glow: 5 })
-    .build();
+export function palletTruck(): BufferGeometry {
+  const builder = new ShapeBuilder()
+    .box([1.9, 0.16, 1.7], 0xa9793f, { at: [0.2, 0.34, 0] })
+    .box([1.9, 0.12, 1.7], 0xa9793f, { at: [0.2, 1.3, 0] })
+    .box([0.5, 0.9, 0.9], 0x26363a, { at: [-1.06, 0.6, 0] })
+    .rod(new Vector3(-1.1, 1, 0), new Vector3(-1.44, 1.7, 0), 0.07, 6, PALETTE.granite)
+    .box([0.12, 0.12, 0.7], 0x26363a, { at: [-1.44, 1.72, 0] })
+    .cylinder(0.2, 0.24, 0.3, 10, PALETTE.sodium, { at: [0.2, 2.42, 0], glow: 5 });
+  const boxes = [0xb98a55, 0xcfa56c, 0xa87a48];
+  for (const [level, y] of [0.82, 1.78].entries()) {
+    for (const [i, x] of [-0.28, 0.66].entries()) {
+      for (const [j, z] of [-0.42, 0.42].entries()) {
+        builder.box([0.88, 0.84, 0.78], boxes[(level + i + j) % 3], { at: [x, y, z] });
+        builder.box([0.9, 0.03, 0.12], PALETTE.foam, { at: [x, y + 0.42, z] });
+      }
+    }
+  }
+  const stripes = 6;
+  for (let i = 0; i < stripes; i++) {
+    const color = i % 2 === 0 ? PALETTE.maize : 0x11181b;
+    const glow = i % 2 === 0 ? 0.9 : 0;
+    const offset = -0.7 + i * 0.28;
+    for (const side of [-1, 1]) {
+      builder.box([0.32, 0.26, 0.06], color, { at: [0.2 + offset * 1.12, 0.36, side * 0.88], glow });
+      builder.box([0.06, 0.26, 0.28], color, { at: [0.2 + side * 0.98, 0.36, offset], glow });
+    }
+  }
+  return builder.build();
 }

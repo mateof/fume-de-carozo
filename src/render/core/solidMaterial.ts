@@ -23,6 +23,6 @@ export function createSolidMaterial(): MeshLambertMaterial {
 }
 
 export function createPaintMaterial(): MeshStandardMaterial {
-  const material = new MeshStandardMaterial({ vertexColors: true, roughness: 0.34, metalness: 0.25 });
+  const material = new MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.2 });
   return withGlow(material, 'paint-glow');
 }

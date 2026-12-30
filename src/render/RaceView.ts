@@ -56,7 +56,7 @@ export interface RenderStats {
 
 export class RaceView {
   readonly rig = new CameraRig();
-  readonly fleet: CarFleet;
+  fleet: CarFleet;
   private readonly renderer: WebGLRenderer;
   private readonly scene = new Scene();
   private readonly moonlight = new DirectionalLight(0xa9d3e6, 1.5);
@@ -74,7 +74,11 @@ export class RaceView {
   private height = 1;
   private time = 0;
 
-  constructor(canvas: HTMLCanvasElement, track: Track, entrants: Entrant[]) {
+  constructor(
+    canvas: HTMLCanvasElement,
+    private readonly track: Track,
+    entrants: Entrant[],
+  ) {
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.toneMapping = NeutralToneMapping;
     this.renderer.toneMappingExposure = 1.2;
@@ -126,7 +130,7 @@ export class RaceView {
     canvas.addEventListener('webglcontextrestored', () => {
       this.paint.envMap = this.createReflections();
     });
-    this.fleet = new CarFleet(track, entrants, this.paint, solid);
+    this.fleet = new CarFleet(track, entrants, this.paint);
     this.effects = new RaceEffects(entrants.length, createPuffTexture());
     this.scene.add(this.fleet.group, this.effects.group);
 
@@ -190,6 +194,13 @@ export class RaceView {
     this.rig.resize(this.width, this.height);
   }
 
+  changeEntrants(entrants: Entrant[]): void {
+    this.scene.remove(this.fleet.group);
+    this.fleet.dispose();
+    this.fleet = new CarFleet(this.track, entrants, this.paint);
+    this.scene.add(this.fleet.group);
+  }
+
   handleEvents(events: SimEvent[], state: RaceState): void {
     for (const event of events) this.effects.handle(event, this.fleet, this.props, state);
   }
@@ -205,7 +216,7 @@ export class RaceView {
   update(poses: CarPose[], state: RaceState, inputs: CarInput[], raceTime: number, dt: number): void {
     this.time += dt;
     for (const clock of this.clocks) clock.value = this.time;
-    this.fleet.update(poses, state, inputs, dt);
+    this.fleet.update(poses, state, inputs, dt, this.rig.settings.calm);
     this.props.update(state, raceTime, dt);
     const pixelScale = this.pixelScale();
     this.effects.update(this.fleet, state, dt, pixelScale);

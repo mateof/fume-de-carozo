@@ -1,3 +1,4 @@
+import { GRID_VEHICLES } from '../garage/appearance';
 import { blendPoses, type CarPose, poseOf } from '../render/cars/pose';
 import type { DrivingLines, Routes } from '../sim/ai/drivingLine';
 import {
@@ -14,6 +15,7 @@ import { createRace, IDLE_INPUT, stepRace } from '../sim/race';
 import type { Track } from '../sim/track/types';
 import { DT } from '../sim/tuning';
 import type { CarInput, RaceState, SimEvent } from '../sim/types';
+import type { VehicleId } from '../sim/vehicles';
 
 const MAX_STEPS = 6;
 
@@ -22,6 +24,7 @@ export interface SessionOptions {
   seed: number;
   withPlayer: boolean;
   laps?: number;
+  vehicles?: readonly VehicleId[];
 }
 
 export class RaceSession {
@@ -39,7 +42,12 @@ export class RaceSession {
     readonly options: SessionOptions,
   ) {
     this.field = createField(options.difficulty, options.seed, options.withPlayer ? PLAYER_SLOT : null);
-    this.state = createRace(track, { seed: options.seed, cars: FIELD_SIZE, laps: options.laps });
+    this.state = createRace(track, {
+      seed: options.seed,
+      cars: FIELD_SIZE,
+      laps: options.laps,
+      vehicles: options.vehicles ?? GRID_VEHICLES,
+    });
     this.lines = paceField(routes, this.state);
     this.after = this.state.cars.map(poseOf);
     this.before = this.after;

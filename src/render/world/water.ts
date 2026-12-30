@@ -1,6 +1,8 @@
 import { Mesh, PlaneGeometry, ShaderMaterial, type Texture, UniformsLib, UniformsUtils, Vector3 } from 'three';
 import { linearColor, PALETTE } from '../core/palette';
 
+export const WATER_LEVEL = 0;
+
 const VERTEX = `
 varying vec3 vWorld;
 #include <fog_pars_vertex>
@@ -57,6 +59,6 @@ export function createWater(noise: Texture, moon: Vector3): { mesh: Mesh; materi
   });
   material.uniforms.noiseMap.value = noise;
   const mesh = new Mesh(new PlaneGeometry(1500, 1300).rotateX(-Math.PI / 2), material);
-  mesh.position.set(-30, 0, -40);
+  mesh.position.set(-30, WATER_LEVEL, -40);
   return { mesh, material };
 }

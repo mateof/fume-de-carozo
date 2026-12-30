@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { RaceSession } from '../../src/game/RaceSession';
+import { GRID_VEHICLES } from '../../src/garage/appearance';
+import { VEHICLES } from '../../src/sim/vehicles';
 import { COUNTDOWN_SECONDS, DT } from '../../src/sim/tuning';
 import { input, lines, track } from '../sim/helpers';
 
@@ -31,5 +33,13 @@ describe('RaceSession', () => {
     }
     expect(seen.filter((type) => type === 'count')).toHaveLength(COUNTDOWN_SECONDS);
     expect(seen.filter((type) => type === 'go')).toHaveLength(1);
+  });
+
+  it('races the same vehicles that the grid shows, or the ones it is given', () => {
+    const grid = new RaceSession(track, lines, options);
+    expect(grid.state.cars.map(({ vehicle }) => vehicle)).toEqual(GRID_VEHICLES);
+    const vehicles = VEHICLES.slice(4);
+    const chosen = new RaceSession(track, lines, { ...options, vehicles });
+    expect(chosen.state.cars.map(({ vehicle }) => vehicle)).toEqual(vehicles);
   });
 });
