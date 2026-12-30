@@ -1,0 +1,181 @@
+import { angleDelta, clamp, lerp } from '../math';
+import { driftTurnScale } from '../drift';
+import { mainDistanceOf } from '../track/locate';
+import type { Road, RoadSample, Track } from '../track/types';
+import { CAR, DRIFT, ENGINE } from '../tuning';
+import type { RoadName } from '../types';
+import { yawLimit } from '../vehicle';
+
+export interface LinePoint {
+  road: RoadName;
+  roadDistance: number;
+  mainDistance: number;
+  x: number;
+  z: number;
+  tx: number;
+  tz: number;
+  lateral: number;
+  halfWidth: number;
+  curvature: number;
+  speed: number;
+}
+
+export interface DrivingLine {
+  points: LinePoint[];
+  spacing: number;
+}
+
+export interface DrivingLines {
+  main: DrivingLine;
+  shortcut: DrivingLine;
+}
+
+interface RouteNode {
+  sample: RoadSample;
+  road: RoadName;
+  roadDistance: number;
+  mainDistance: number;
+  min: number;
+  max: number;
+  offset: number;
+}
+
+const EDGE_MARGIN = 1.7;
+const SMOOTHING_PASSES = 900;
+const CURVE_SPAN = 3;
+const GRIP_USE = 0.9;
+const DRIFT_USE = 0.8;
+const BRAKING = 34;
+const MIN_CORNER_SPEED = 14;
+const HAZARD_LENGTH = 9;
+
+function nodesOf(track: Track, road: Road, from: number, to: number): RouteNode[] {
+  const nodes: RouteNode[] = [];
+  road.samples.forEach((sample, index) => {
+    const roadDistance = index * road.spacing;
+    if (roadDistance < from || roadDistance >= to) return;
+    const margin = sample.halfWidth - EDGE_MARGIN;
+    const place = { road: road.name, index, distance: roadDistance, lateral: 0 };
+    nodes.push({
+      sample,
+      road: road.name,
+      roadDistance,
+      mainDistance: mainDistanceOf(track, place),
+      min: -margin,
+      max: margin,
+      offset: 0,
+    });
+  });
+  return nodes;
+}
+
+function keepClearOfHazards(track: Track, nodes: RouteNode[]): void {
+  const { oils, obstacles } = track.definition;
+  const hazards = [
+    ...oils.map((oil) => ({ ...oil, reach: oil.radius + CAR.halfWidth })),
+    ...obstacles.map((item) => {
+      const reach = item.radius + CAR.circleRadius + 0.5;
+      if ('lateral' in item) return { ...item, reach };
+      const lateral = (item.fromLateral + item.toLateral) / 2;
+      return { ...item, lateral, reach: reach + Math.abs(item.toLateral - lateral) };
+    }),
+  ];
+  for (const node of nodes) {
+    for (const hazard of hazards) {
+      if (hazard.road !== node.road || Math.abs(node.roadDistance - hazard.distance) > HAZARD_LENGTH) continue;
+      const roomLeft = hazard.lateral - hazard.reach - node.min;
+      const roomRight = node.max - hazard.lateral - hazard.reach;
+      if (roomLeft > roomRight) node.max = Math.min(node.max, hazard.lateral - hazard.reach);
+      else node.min = Math.max(node.min, hazard.lateral + hazard.reach);
+    }
+  }
+}
+
+function straighten(nodes: RouteNode[]): void {
+  const count = nodes.length;
+  for (const node of nodes) node.offset = clamp(node.offset, node.min, node.max);
+  for (let pass = 0; pass < SMOOTHING_PASSES; pass++) {
+    const reach = pass < SMOOTHING_PASSES / 2 ? 6 : 2;
+    for (let i = 0; i < count; i++) {
+      const node = nodes[i];
+      const before = nodes[(i - reach + count) % count];
+      const after = nodes[(i + reach) % count];
+      const middleX = (nodeX(before) + nodeX(after)) / 2;
+      const middleZ = (nodeZ(before) + nodeZ(after)) / 2;
+      const { sample } = node;
+      const wanted = -(middleX - sample.x) * sample.tz + (middleZ - sample.z) * sample.tx;
+      node.offset = clamp(lerp(node.offset, wanted, 0.6), node.min, node.max);
+    }
+  }
+}
+
+function nodeX(node: RouteNode): number {
+  return node.sample.x - node.sample.tz * node.offset;
+}
+
+function nodeZ(node: RouteNode): number {
+  return node.sample.z + node.sample.tx * node.offset;
+}
+
+export function cornerSpeed(curvature: number): number {
+  const bend = Math.abs(curvature);
+  let speed = ENGINE.topSpeed * 1.35;
+  while (speed > MIN_CORNER_SPEED) {
+    const grip = yawLimit(speed) * GRIP_USE;
+    const drift =
+      speed > DRIFT.minSpeed ? (DRIFT.baseTurn + DRIFT.steerTurn) * driftTurnScale(speed) * DRIFT_USE : 0;
+    if (bend * speed <= Math.max(grip, drift)) break;
+    speed -= 0.5;
+  }
+  return speed;
+}
+
+function toLine(nodes: RouteNode[], spacing: number): DrivingLine {
+  const count = nodes.length;
+  const at = (index: number): RouteNode => nodes[(index + count) % count];
+  const headings = nodes.map((_, i) =>
+    Math.atan2(nodeZ(at(i + 1)) - nodeZ(at(i - 1)), nodeX(at(i + 1)) - nodeX(at(i - 1))),
+  );
+  const points: LinePoint[] = nodes.map((node, i) => {
+    const before = at(i - CURVE_SPAN);
+    const after = at(i + CURVE_SPAN);
+    const span = Math.hypot(nodeX(after) - nodeX(before), nodeZ(after) - nodeZ(before));
+    const turn = angleDelta(headings[(i - CURVE_SPAN + count) % count], headings[(i + CURVE_SPAN) % count]);
+    const curvature = turn / Math.max(span, 1);
+    return {
+      road: node.road,
+      roadDistance: node.roadDistance,
+      mainDistance: node.mainDistance,
+      x: nodeX(node),
+      z: nodeZ(node),
+      tx: Math.cos(headings[i]),
+      tz: Math.sin(headings[i]),
+      lateral: node.offset,
+      halfWidth: node.sample.halfWidth,
+      curvature,
+      speed: cornerSpeed(curvature),
+    };
+  });
+  for (let i = count * 2 - 1; i >= 0; i--) {
+    const point = points[i % count];
+    const next = points[(i + 1) % count];
+    point.speed = Math.min(point.speed, Math.sqrt(next.speed ** 2 + 2 * BRAKING * spacing));
+  }
+  return { points, spacing };
+}
+
+export function buildDrivingLines(track: Track): DrivingLines {
+  const { main, shortcut, definition } = track;
+  const { leavesAt, joinsAt } = definition.shortcut;
+  const mainNodes = nodesOf(track, main, 0, main.length);
+  const shortcutNodes = [
+    ...nodesOf(track, main, 0, leavesAt),
+    ...nodesOf(track, shortcut, 0, shortcut.length),
+    ...nodesOf(track, main, joinsAt, main.length),
+  ];
+  for (const nodes of [mainNodes, shortcutNodes]) {
+    keepClearOfHazards(track, nodes);
+    straighten(nodes);
+  }
+  return { main: toLine(mainNodes, main.spacing), shortcut: toLine(shortcutNodes, main.spacing) };
+}

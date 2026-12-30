@@ -1,0 +1,51 @@
+import { buildDrivingLines } from '../../src/sim/ai/drivingLine';
+import { createRace, IDLE_INPUT, stepRace } from '../../src/sim/race';
+import { buildTrack } from '../../src/sim/track/buildTrack';
+import { placeOnRoad, pointAt } from '../../src/sim/track/locate';
+import { peiraoVello } from '../../src/sim/track/peiraoVello';
+import type { Road } from '../../src/sim/track/types';
+import { COUNTDOWN_SECONDS, TICK_RATE } from '../../src/sim/tuning';
+import type { CarInput, CarState, RaceState, SimEvent } from '../../src/sim/types';
+
+export const track = buildTrack(peiraoVello);
+export const lines = buildDrivingLines(track);
+
+export function input(partial: Partial<CarInput> = {}): CarInput {
+  return { ...IDLE_INPUT, ...partial };
+}
+
+export function startedRace(cars = 1, seed = 1): RaceState {
+  const race = createRace(track, { seed, cars });
+  for (let i = 0; i <= COUNTDOWN_SECONDS * TICK_RATE; i++) stepRace(track, race, []);
+  return race;
+}
+
+export function putCar(
+  car: CarState,
+  distance: number,
+  lateral: number,
+  speed: number,
+  turn = 0,
+  road: Road = track.main,
+): void {
+  const pose = pointAt(road, distance, lateral);
+  car.x = pose.x;
+  car.y = pose.y;
+  car.z = pose.z;
+  car.heading = Math.atan2(pose.tz, pose.tx) + turn;
+  car.vx = Math.cos(car.heading) * speed;
+  car.vz = Math.sin(car.heading) * speed;
+  car.place = placeOnRoad(road, pose.x, pose.z, null);
+}
+
+export function run(
+  race: RaceState,
+  seconds: number,
+  decide: (tick: number) => CarInput,
+  watch?: (events: SimEvent[]) => void,
+): void {
+  for (let tick = 0; tick < seconds * TICK_RATE; tick++) {
+    stepRace(track, race, [decide(tick)]);
+    watch?.(race.events);
+  }
+}
