@@ -9,6 +9,7 @@ import { IDLE_INPUT } from '../../src/sim/race';
 import { buildTrack } from '../../src/sim/track/buildTrack';
 import { peiraoVello } from '../../src/sim/track/peiraoVello';
 import { DT } from '../../src/sim/tuning';
+import { drawIcon } from './icon';
 
 const WIDTH = 600;
 const HEIGHT = 800;
@@ -79,4 +80,5 @@ async function drawCover(): Promise<void> {
   document.body.dataset.ready = 'true';
 }
 
+drawIcon();
 void drawCover();
