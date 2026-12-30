@@ -1,0 +1,51 @@
+import { describe, expect, it } from 'vitest';
+import { formatGap, formatTime } from '../../src/i18n/format';
+import { LANGUAGES, MESSAGES, preferredLanguage } from '../../src/i18n/messages';
+import { glyphFor } from '../../src/lettering/glyphs';
+
+describe('messages', () => {
+  it.each(LANGUAGES)('has every text written in %s', (language) => {
+    expect(Object.keys(MESSAGES[language]).sort()).toEqual(Object.keys(MESSAGES.gl).sort());
+    for (const [key, text] of Object.entries(MESSAGES[language])) {
+      expect(text.trim(), key).not.toBe('');
+      expect(text, key).not.toContain('\u2014');
+    }
+  });
+
+  it.each(LANGUAGES)('can letter every text in %s with its own typeface', (language) => {
+    const missing = [...new Set(Object.values(MESSAGES[language]).join('').toUpperCase())].filter(
+      (character) => character !== ' ' && glyphFor(character) === undefined,
+    );
+    expect(missing).toEqual([]);
+  });
+
+  it('takes the first supported language of the browser', () => {
+    expect(preferredLanguage(['fr-FR', 'gl-ES', 'en'])).toBe('gl');
+    expect(preferredLanguage(['es-MX'])).toBe('es');
+    expect(preferredLanguage(['en-GB'])).toBe('en');
+    expect(LANGUAGES).toContain(preferredLanguage([]));
+  });
+});
+
+describe('formatTime', () => {
+  it('writes minutes, seconds and hundredths', () => {
+    expect(formatTime(0)).toBe('0:00.00');
+    expect(formatTime(9.05)).toBe('0:09.05');
+    expect(formatTime(97.333)).toBe('1:37.33');
+    expect(formatTime(600)).toBe('10:00.00');
+  });
+
+  it('never rounds up to sixty seconds', () => {
+    expect(formatTime(59.999)).toBe('0:59.99');
+  });
+
+  it('does not lose a hundredth to binary fractions', () => {
+    expect(formatTime(1.15)).toBe('0:01.15');
+    expect(formatTime(4.35)).toBe('0:04.35');
+  });
+
+  it('writes gaps with their sign', () => {
+    expect(formatGap(1.5)).toBe('+1.50');
+    expect(formatGap(-1)).toBe('+0.00');
+  });
+});

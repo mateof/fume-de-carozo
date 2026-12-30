@@ -1,0 +1,10 @@
+{
+  "formatVersion": 1,
+  "name": "Fume de Carozo",
+  "description": "Carreras de coches nocturnas vistas desde arriba, junto a una ría gallega. Derrapa, carga el turbo y salta el muelle contra siete rivales.",
+  "version": "0.1.0",
+  "entry": "index.html",
+  "cover": "cover.png",
+  "engine": "Three.js",
+  "controls": ["keyboard", "gamepad", "touch"]
+}
