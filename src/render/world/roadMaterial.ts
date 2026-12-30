@@ -1,0 +1,130 @@
+import { MeshLambertMaterial, type Texture } from 'three';
+import { linearColor, PALETTE } from '../core/palette';
+
+export interface RoadUniforms {
+  time: { value: number };
+}
+
+const VERTEX_HEAD = `
+attribute vec4 lane;
+attribute vec4 lampGlow;
+varying vec4 vLane;
+varying vec4 vLampGlow;
+varying vec3 vRoadWorld;
+`;
+
+const FRAGMENT_HEAD = `
+varying vec4 vLane;
+varying vec4 vLampGlow;
+varying vec3 vRoadWorld;
+uniform sampler2D noiseMap;
+uniform float time;
+uniform float loopLength;
+uniform vec3 portColor;
+uniform vec3 starboardColor;
+uniform vec3 asphaltColor;
+uniform vec3 stoneColor;
+uniform vec3 grassColor;
+uniform vec3 maizeColor;
+uniform vec3 foamColor;
+
+float band(float value, float center, float halfSize, float blur) {
+  return 1.0 - smoothstep(halfSize - blur, halfSize + blur, abs(value - center));
+}
+
+float kernel(vec2 cell) {
+  vec2 inner = abs(fract(cell) - 0.5);
+  vec2 corner = max(inner - vec2(0.24), 0.0);
+  return 1.0 - smoothstep(0.14, 0.22, length(corner));
+}
+`;
+
+const SURFACE = `
+float lateral = vLane.x;
+float along = vLane.y;
+float halfWidth = vLane.z;
+float wild = vLane.w;
+if (vLampGlow.a < 0.0) discard;
+float aside = abs(lateral);
+float blur = fwidth(lateral) + 0.02;
+vec4 broad = texture2D(noiseMap, vRoadWorld.xz * 0.013);
+vec4 middle = texture2D(noiseMap, vRoadWorld.xz * 0.06);
+vec4 grit = texture2D(noiseMap, vRoadWorld.xz * 0.31);
+
+float onRoad = 1.0 - smoothstep(halfWidth - blur, halfWidth + blur, aside);
+vec3 tarmac = asphaltColor * (0.72 + 0.5 * grit.g + 0.9 * (broad.r - 0.5) + 0.5 * (middle.b - 0.5));
+vec2 patchCell = vec2(floor(lateral / 3.7), floor(along / 13.0));
+float patched = step(0.83, fract(sin(dot(patchCell, vec2(41.3, 17.9))) * 951.13));
+vec2 patchSpot = abs(fract(vec2(lateral / 3.7, along / 13.0)) - 0.5);
+float patchEdge = 1.0 - smoothstep(0.4, 0.43, max(patchSpot.x, patchSpot.y));
+tarmac *= 1.0 - patched * patchEdge * 0.3;
+float worn = band(aside, halfWidth * 0.42, 1.3, 1.0) * 0.12;
+tarmac *= 1.0 - worn;
+
+vec2 slab = vec2(lateral * 0.62, along * 0.42 + floor(lateral * 0.62) * 0.37);
+vec2 joint = abs(fract(slab) - 0.5);
+float seam = smoothstep(0.44, 0.49, max(joint.x, joint.y));
+vec3 stone = stoneColor * (0.72 + 0.4 * fract(sin(dot(floor(slab), vec2(12.98, 78.23))) * 437.58) + 0.2 * grit.g);
+stone *= 1.0 - seam * 0.45;
+vec3 dirt = grassColor * (0.6 + 0.9 * middle.b + 0.35 * grit.g);
+vec3 verge = mix(stone, dirt, smoothstep(0.35, 0.65, wild + (middle.r - 0.5) * 0.5));
+
+vec3 surface = mix(verge, tarmac, onRoad);
+float edgeLine = band(aside, halfWidth - 0.42, 0.13, blur);
+float edgeRhythm = lateral < 0.0 ? step(0.42, fract(along / 3.4)) : 1.0;
+surface = mix(surface, foamColor * 0.62, edgeLine * edgeRhythm * (0.55 + 0.4 * grit.g));
+float centerDash = band(lateral, 0.0, 0.09, blur) * step(0.7, fract(along / 9.0));
+surface = mix(surface, foamColor * 0.42, centerDash * onRoad);
+
+float fromStart = along > loopLength * 0.5 ? along - loopLength : along;
+float startLine = step(-1.6, fromStart) * step(fromStart, 1.6) * onRoad;
+vec2 cobCell = vec2(lateral * 1.25, (fromStart + 1.6) * 1.25);
+float cob = kernel(cobCell) * step(0.5, fract((floor(cobCell.x) + floor(cobCell.y)) * 0.5 + 0.25));
+surface = mix(surface, mix(asphaltColor * 0.4, maizeColor * 0.9, cob), startLine);
+diffuseColor.rgb = surface;
+
+float puddle = smoothstep(0.5, 0.72, broad.b * 0.8 + middle.r * 0.22) * onRoad;
+float sheen = mix(0.12, 0.3, onRoad) + puddle * 0.9;
+diffuseColor.rgb *= 1.0 - puddle * 0.45;
+float ripple = 0.75 + 0.5 * texture2D(noiseMap, vRoadWorld.xz * 0.21 + vec2(time * 0.09, -time * 0.07)).g;
+`;
+
+const GLOW = `
+float toPort = halfWidth + 3.6 + lateral;
+float toStarboard = halfWidth + 3.6 - lateral;
+vec3 rail = portColor * exp(-toPort * 0.5) + starboardColor * exp(-toStarboard * 0.5);
+vec3 lamp = vLampGlow.rgb;
+totalEmissiveRadiance += diffuseColor.rgb * (rail * 1.7 + lamp * 1.75);
+totalEmissiveRadiance += (rail * 0.34 + lamp * 0.13) * sheen * ripple;
+totalEmissiveRadiance += vec3(0.006, 0.02, 0.026) * puddle * ripple;
+`;
+
+export function createRoadMaterial(noise: Texture, loopLength: number): { material: MeshLambertMaterial; uniforms: RoadUniforms } {
+  const material = new MeshLambertMaterial();
+  const uniforms: RoadUniforms = { time: { value: 0 } };
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, {
+      time: uniforms.time,
+      loopLength: { value: loopLength },
+      noiseMap: { value: noise },
+      portColor: { value: linearColor(PALETTE.port) },
+      starboardColor: { value: linearColor(PALETTE.starboard, 0.8) },
+      asphaltColor: { value: linearColor(PALETTE.asphalt) },
+      stoneColor: { value: linearColor(PALETTE.granite) },
+      grassColor: { value: linearColor(PALETTE.grass) },
+      maizeColor: { value: linearColor(PALETTE.maize) },
+      foamColor: { value: linearColor(PALETTE.foam) },
+    });
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\n${VERTEX_HEAD}`)
+      .replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nvLane = lane;\nvLampGlow = lampGlow;\nvRoadWorld = (modelMatrix * vec4(position, 1.0)).xyz;',
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\n${FRAGMENT_HEAD}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${SURFACE}`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${GLOW}`);
+  };
+  return { material, uniforms };
+}
