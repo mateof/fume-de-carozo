@@ -1,9 +1,6 @@
 import { MeshLambertMaterial, type Texture } from 'three';
+import { capHaze, type SurfaceUniforms } from '../atmosphere/surface';
 import { linearColor, PALETTE } from '../core/palette';
-
-export interface RoadUniforms {
-  time: { value: number };
-}
 
 const VERTEX_HEAD = `
 attribute vec4 lane;
@@ -27,6 +24,14 @@ uniform vec3 stoneColor;
 uniform vec3 grassColor;
 uniform vec3 maizeColor;
 uniform vec3 foamColor;
+uniform vec3 sandColor;
+uniform float lamps;
+uniform float rails;
+uniform float edges;
+uniform float wet;
+uniform float snow;
+uniform float sand;
+uniform float vergeWidth;
 
 float band(float value, float center, float halfSize, float blur) {
   return 1.0 - smoothstep(halfSize - blur, halfSize + blur, abs(value - center));
@@ -81,30 +86,53 @@ float startLine = step(-1.6, fromStart) * step(fromStart, 1.6) * onRoad;
 vec2 cobCell = vec2(lateral * 1.25, (fromStart + 1.6) * 1.25);
 float cob = kernel(cobCell) * step(0.5, fract((floor(cobCell.x) + floor(cobCell.y)) * 0.5 + 0.25));
 surface = mix(surface, mix(asphaltColor * 0.4, maizeColor * 0.9, cob), startLine);
+
+float ruts = band(aside, halfWidth * 0.4, halfWidth * 0.24, 0.9);
+float drift = smoothstep(0.25, 0.75, broad.r * 0.7 + middle.b * 0.5);
+float settled = snow * mix(1.0, (1.0 - ruts * 0.94) * mix(0.12, 0.32, drift), onRoad) * (1.0 - startLine);
+surface = mix(surface, vec3(0.52, 0.6, 0.66) * (0.86 + 0.2 * grit.g), settled);
+surface = mix(surface, asphaltColor * 0.5, snow * ruts * onRoad * (1.0 - startLine) * (1.0 - centerDash) * 0.7);
+float tongue = texture2D(noiseMap, vec2(along * 0.021, lateral * 0.008 + along * 0.006)).r;
+float blown = sand * smoothstep(0.52, 0.66, tongue + (aside / halfWidth - 0.75) * 0.34) * (0.7 + 0.3 * sin(along * 5.0 + middle.r * 14.0));
+surface = mix(surface, sandColor * (0.8 + 0.35 * grit.g), blown * mix(0.75, 0.4, onRoad) * (1.0 - startLine));
+surface *= 1.0 - edges * onRoad * 0.4;
+float kerb = band(aside, halfWidth + vergeWidth - 0.36, 0.36, blur) * edges;
+surface = mix(surface, vec3(0.006, 0.012, 0.016), kerb);
+float paintedLine = band(aside, halfWidth - 0.42, 0.24, blur) * edgeRhythm * edges;
+surface = mix(surface, asphaltColor * 0.3, band(aside, halfWidth - 0.42, 0.52, blur) * max(snow, sand) * onRoad);
+surface = mix(surface, foamColor, paintedLine);
 diffuseColor.rgb = surface;
 
-float puddle = smoothstep(0.5, 0.72, broad.b * 0.8 + middle.r * 0.22) * onRoad;
-float sheen = mix(0.12, 0.3, onRoad) + puddle * 0.9;
-diffuseColor.rgb *= 1.0 - puddle * 0.45;
+float damp = smoothstep(0.5, 0.72, broad.b * 0.8 + middle.r * 0.22) * onRoad * min(wet, 1.0);
+float sheen = (mix(0.12, 0.3, onRoad) + damp * 0.16) * wet;
+diffuseColor.rgb *= 1.0 - damp * 0.16;
+diffuseColor.rgb *= 1.0 - max(wet - 1.0, 0.0) * 0.3 * onRoad;
 float ripple = 0.75 + 0.5 * texture2D(noiseMap, vRoadWorld.xz * 0.21 + vec2(time * 0.09, -time * 0.07)).g;
 `;
 
 const GLOW = `
 float toPort = halfWidth + 3.6 + lateral;
 float toStarboard = halfWidth + 3.6 - lateral;
-vec3 rail = portColor * exp(-toPort * 0.5) + starboardColor * exp(-toStarboard * 0.5);
-vec3 lamp = vLampGlow.rgb;
+vec3 rail = (portColor * exp(-toPort * 0.5) + starboardColor * exp(-toStarboard * 0.5)) * rails;
+vec3 lamp = vLampGlow.rgb * lamps;
 totalEmissiveRadiance += diffuseColor.rgb * (rail * 1.7 + lamp * 1.75);
 totalEmissiveRadiance += (rail * 0.34 + lamp * 0.13) * sheen * ripple;
-totalEmissiveRadiance += vec3(0.006, 0.02, 0.026) * puddle * ripple;
 `;
 
-export function createRoadMaterial(noise: Texture, loopLength: number): { material: MeshLambertMaterial; uniforms: RoadUniforms } {
+export interface RoadMaterialOptions {
+  noise: Texture;
+  loopLength: number;
+  verge: number;
+  surface: SurfaceUniforms;
+  hazeLimit: { value: number };
+}
+
+export function createRoadMaterial(options: RoadMaterialOptions): MeshLambertMaterial {
+  const { noise, loopLength, verge, surface, hazeLimit } = options;
   const material = new MeshLambertMaterial();
-  const uniforms: RoadUniforms = { time: { value: 0 } };
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, {
-      time: uniforms.time,
+    Object.assign(shader.uniforms, surface, {
+      vergeWidth: { value: verge },
       loopLength: { value: loopLength },
       noiseMap: { value: noise },
       portColor: { value: linearColor(PALETTE.port) },
@@ -114,7 +142,9 @@ export function createRoadMaterial(noise: Texture, loopLength: number): { materi
       grassColor: { value: linearColor(PALETTE.grass) },
       maizeColor: { value: linearColor(PALETTE.maize) },
       foamColor: { value: linearColor(PALETTE.foam) },
+      sandColor: { value: linearColor(0xb39a68) },
     });
+    capHaze(shader, hazeLimit);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${VERTEX_HEAD}`)
       .replace(
@@ -126,5 +156,5 @@ export function createRoadMaterial(noise: Texture, loopLength: number): { materi
       .replace('#include <color_fragment>', `#include <color_fragment>\n${SURFACE}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${GLOW}`);
   };
-  return { material, uniforms };
+  return material;
 }

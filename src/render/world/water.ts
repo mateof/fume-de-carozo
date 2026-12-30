@@ -1,4 +1,4 @@
-import { Mesh, PlaneGeometry, ShaderMaterial, type Texture, UniformsLib, UniformsUtils, Vector3 } from 'three';
+import { Color, Mesh, PlaneGeometry, ShaderMaterial, type Texture, UniformsLib, UniformsUtils, Vector3 } from 'three';
 import { linearColor, PALETTE } from '../core/palette';
 
 export const WATER_LEVEL = 0;
@@ -20,6 +20,8 @@ uniform sampler2D noiseMap;
 uniform vec3 deepColor;
 uniform vec3 crestColor;
 uniform vec3 moonDirection;
+uniform vec3 glintColor;
+uniform float foam;
 varying vec3 vWorld;
 #include <fog_pars_fragment>
 void main() {
@@ -34,14 +36,16 @@ void main() {
   float crest = smoothstep(0.56, 0.72, a * 0.5 + b * 0.5);
   float line = smoothstep(0.47, 0.5, b) * (1.0 - smoothstep(0.5, 0.53, b));
   vec3 color = mix(deepColor, crestColor, crest * 0.55 + line * 0.16);
-  color += vec3(0.42, 0.72, 0.74) * glint * 0.75;
+  float whitecap = smoothstep(0.6, 0.74, a * 0.45 + c * 0.55) * foam;
+  color = mix(color, crestColor * 1.6 + 0.12, whitecap * 0.7);
+  color += glintColor * glint;
   gl_FragColor = vec4(color, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
   #include <fog_fragment>
 }`;
 
-export function createWater(noise: Texture, moon: Vector3): { mesh: Mesh; material: ShaderMaterial } {
+export function createWater(noise: Texture): { mesh: Mesh; material: ShaderMaterial } {
   const material = new ShaderMaterial({
     vertexShader: VERTEX,
     fragmentShader: FRAGMENT,
@@ -53,7 +57,9 @@ export function createWater(noise: Texture, moon: Vector3): { mesh: Mesh; materi
         noiseMap: { value: null },
         deepColor: { value: linearColor(PALETTE.sea, 0.75) },
         crestColor: { value: linearColor(0x1c6066) },
-        moonDirection: { value: moon.clone().normalize() },
+        glintColor: { value: new Color() },
+        foam: { value: 0 },
+        moonDirection: { value: new Vector3(0, 1, 0) },
       },
     ]),
   });

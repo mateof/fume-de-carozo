@@ -15,15 +15,16 @@ void main() {
 }`;
 
 const FRAGMENT = `
+uniform float power;
 varying float vReach;
 varying float vSide;
 void main() {
   float edge = pow(max(1.0 - abs(vSide), 0.0), 1.6);
   float fade = pow(max(1.0 - vReach, 0.0), 1.7) * smoothstep(0.0, 0.03, vReach);
-  gl_FragColor = vec4(vec3(1.0, 0.9, 0.62) * edge * fade * 0.34, 1.0);
+  gl_FragColor = vec4(vec3(1.0, 0.9, 0.62) * edge * fade * 0.34 * power, 1.0);
 }`;
 
-export function createLighthouseBeam(): Mesh {
+export function createLighthouseBeam(): Mesh<BufferGeometry, ShaderMaterial> {
   const positions: number[] = [];
   const reaches: number[] = [];
   const sides: number[] = [];
@@ -57,6 +58,7 @@ export function createLighthouseBeam(): Mesh {
   const material = new ShaderMaterial({
     vertexShader: VERTEX,
     fragmentShader: FRAGMENT,
+    uniforms: { power: { value: 1 } },
     transparent: true,
     depthWrite: false,
     side: DoubleSide,

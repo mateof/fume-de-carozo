@@ -1,7 +1,7 @@
 import {
   AmbientLight,
   BoxGeometry,
-  Color,
+  type Color,
   DirectionalLight,
   FogExp2,
   HalfFloatType,
@@ -13,7 +13,6 @@ import {
   PMREMGenerator,
   Scene,
   Vector2,
-  Vector3,
   WebGLRenderer,
   WebGLRenderTarget,
 } from 'three';
@@ -21,17 +20,24 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import type { HourId } from '../atmosphere/hours';
+import { flashAt } from '../atmosphere/lightning';
 import type { Entrant } from '../garage/appearance';
+import { isInPuddle } from '../sim/puddles';
 import type { Track } from '../sim/track/types';
-import type { CarInput, RaceState, SimEvent } from '../sim/types';
+import { DT } from '../sim/tuning';
+import type { CarInput, RaceConditions, RaceState, SimEvent } from '../sim/types';
+import { WEATHER_SPECS } from '../sim/weather';
+import { type Atmosphere, atmosphereOf, lampsAt } from './atmosphere/looks';
+import { createSurfaceUniforms } from './atmosphere/surface';
+import { WeatherStage } from './atmosphere/WeatherStage';
 import { CameraRig } from './CameraRig';
 import { CarFleet } from './cars/CarFleet';
 import type { CarPose } from './cars/pose';
 import { linearColor, PALETTE } from './core/palette';
-import { createPaintMaterial, createSolidMaterial } from './core/solidMaterial';
+import { createPaintMaterial, createSolidMaterial, createSolidUniforms } from './core/solidMaterial';
 import { createNoiseTexture, createPuffTexture } from './core/textures';
 import { RaceEffects } from './effects/RaceEffects';
-import { Rain } from './effects/rain';
 import { QUALITY_PRESETS, type QualityLevel } from './quality';
 import { createLighthouseBeam } from './world/beam';
 import { CourseProps } from './world/courseProps';
@@ -46,8 +52,9 @@ import { createScenery, LIGHTHOUSE_SPOT } from './world/scenery';
 import { createTerrain } from './world/terrain';
 import { createWater } from './world/water';
 
-const MOON = new Vector3(-26, 44, -22);
 const SHADOW_REACH = 44;
+const SPLASH_EVERY = 0.14;
+const FLASH_COLOR = linearColor(0xb8cbe6, 0.55);
 
 export interface RenderStats {
   calls: number;
@@ -59,20 +66,34 @@ export class RaceView {
   fleet: CarFleet;
   private readonly renderer: WebGLRenderer;
   private readonly scene = new Scene();
-  private readonly moonlight = new DirectionalLight(0xa9d3e6, 1.5);
+  private readonly moonlight = new DirectionalLight();
+  private readonly skylight = new HemisphereLight();
+  private readonly fill = new AmbientLight(0x35545c);
+  private readonly fog = new FogExp2(0);
+  private readonly surface = createSurfaceUniforms();
+  private readonly sceneryLook = createSolidUniforms();
+  private readonly markLook = createSolidUniforms();
+  private readonly lampLook = createSolidUniforms();
+  private readonly paintLook = createSolidUniforms();
   private readonly composer: EffectComposer;
   private readonly bloom: UnrealBloomPass;
   private readonly effects: RaceEffects;
   private readonly props: CourseProps;
-  private readonly rain = new Rain();
+  private readonly weather: WeatherStage;
+  private readonly water: ReturnType<typeof createWater>;
+  private readonly slicks: ReturnType<typeof createOilSlicks>;
   private readonly beam = createLighthouseBeam();
   private readonly smears: LightSmears;
-  private readonly paint = createPaintMaterial();
+  private readonly paint = createPaintMaterial(this.paintLook);
   private readonly clocks: { value: number }[];
   private quality: QualityLevel = 'high';
   private width = 1;
   private height = 1;
   private time = 0;
+  private hour: HourId = 'night';
+  private atmosphere: Atmosphere = atmosphereOf('night', 'drizzle');
+  private applied = '';
+  private readonly splashWait: number[];
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -81,13 +102,11 @@ export class RaceView {
   ) {
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.toneMapping = NeutralToneMapping;
-    this.renderer.toneMappingExposure = 1.2;
     this.renderer.shadowMap.type = PCFShadowMap;
     this.renderer.info.autoReset = false;
 
-    this.scene.background = linearColor(PALETTE.fog, 0.8);
-    this.scene.fog = new FogExp2(new Color(PALETTE.fog).multiplyScalar(0.8), 0.0056);
-    this.scene.add(new HemisphereLight(0x8fc0cf, 0x22383a, 1.7), new AmbientLight(0x35545c, 0.55));
+    this.scene.fog = this.fog;
+    this.scene.add(this.skylight, this.fill);
     this.moonlight.shadow.camera.left = -SHADOW_REACH;
     this.moonlight.shadow.camera.right = SHADOW_REACH;
     this.moonlight.shadow.camera.top = SHADOW_REACH;
@@ -99,39 +118,47 @@ export class RaceView {
     this.scene.add(this.moonlight, this.moonlight.target);
 
     const noise = createNoiseTexture();
-    const solid = createSolidMaterial();
+    const solid = createSolidMaterial(this.sceneryLook);
+    const marks = createSolidMaterial(this.markLook);
     const landscape = new Landscape(track);
     const lamps = placeLamps(track, landscape);
-    const road = createRoadMaterial(noise, track.main.length);
-    const water = createWater(noise, MOON);
-    const slicks = createOilSlicks(track, noise);
+    const road = createRoadMaterial({
+      noise,
+      loopLength: track.main.length,
+      verge: track.main.verge,
+      surface: this.surface,
+      hazeLimit: this.markLook.hazeLimit,
+    });
+    this.water = createWater(noise);
+    this.slicks = createOilSlicks(track, noise);
     this.smears = createLightSmears(lamps, noise);
-    this.props = new CourseProps(track, solid);
-    this.clocks = [road.uniforms.time, water.material.uniforms.time, slicks.material.uniforms.time] as {
+    this.props = new CourseProps(track, marks);
+    this.weather = new WeatherStage(track, landscape, noise, marks);
+    this.clocks = [this.surface.time, this.water.material.uniforms.time, this.slicks.material.uniforms.time] as {
       value: number;
     }[];
     this.beam.position.set(LIGHTHOUSE_SPOT.x, landscape.height(LIGHTHOUSE_SPOT.x, LIGHTHOUSE_SPOT.z) + 17, LIGHTHOUSE_SPOT.z);
     this.scene.add(
-      createTerrain(track, landscape, lamps, noise),
-      createRoadMesh(track, track.main, landscape, lamps, road.material),
-      createRoadMesh(track, track.shortcut, landscape, lamps, road.material),
-      createRails(track, solid),
-      water.mesh,
-      slicks.mesh,
-      createScenery(track, landscape, lamps, solid),
+      createTerrain(track, landscape, lamps, noise, this.surface),
+      createRoadMesh(track, track.main, landscape, lamps, road),
+      createRoadMesh(track, track.shortcut, landscape, lamps, road),
+      createRails(track, marks),
+      this.water.mesh,
+      this.slicks.mesh,
+      createScenery(track, landscape, lamps, solid, marks, createSolidMaterial(this.lampLook)),
       this.props.group,
       this.smears.group,
       this.beam,
-      this.rain.lines,
+      this.weather.group,
     );
 
     this.paint.envMap = this.createReflections();
-    this.paint.envMapIntensity = 1.1;
     canvas.addEventListener('webglcontextrestored', () => {
       this.paint.envMap = this.createReflections();
     });
     this.fleet = new CarFleet(track, entrants, this.paint);
     this.effects = new RaceEffects(entrants.length, createPuffTexture());
+    this.splashWait = entrants.map(() => 0);
     this.scene.add(this.fleet.group, this.effects.group);
 
     const target = new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4 });
@@ -178,7 +205,7 @@ export class RaceView {
     this.composer.renderTarget1.samples = preset.samples;
     this.composer.renderTarget2.samples = preset.samples;
     this.effects.setShare(preset.effects);
-    this.rain.setDensity(preset.rain);
+    this.weather.setDensity(preset.rain);
     this.resize(this.width, this.height);
   }
 
@@ -194,10 +221,81 @@ export class RaceView {
     this.rig.resize(this.width, this.height);
   }
 
+  setHour(hour: HourId): void {
+    this.hour = hour;
+  }
+
+  private follow(conditions: RaceConditions): void {
+    const { calm } = this.rig.settings;
+    const wanted = [this.hour, conditions.weather, conditions.windSeed, calm].join();
+    if (wanted === this.applied) return;
+    this.applied = wanted;
+    this.atmosphere = atmosphereOf(this.hour, conditions.weather);
+    const look = this.atmosphere;
+    this.renderer.toneMappingExposure = look.exposure;
+    this.scene.background = look.haze.clone();
+    this.fog.density = look.hazeDensity;
+    this.skylight.color.copy(look.skyLight);
+    this.skylight.groundColor.copy(look.groundLight);
+    this.fill.intensity = look.ambient;
+    this.moonlight.color.copy(look.sun);
+    this.paint.envMapIntensity = look.reflections;
+    this.bloom.strength = look.bloom;
+    this.surface.rails.value = look.signs;
+    this.surface.edges.value = look.edges;
+    this.slicks.material.uniforms.edges.value = look.edges;
+    this.surface.wet.value = look.wet;
+    this.surface.snow.value = look.snow;
+    this.surface.sand.value = look.sand;
+    this.sceneryLook.glowShare.value = look.windows;
+    this.sceneryLook.snow.value = look.snow;
+    this.markLook.glowShare.value = look.signs;
+    this.markLook.hazeLimit.value = look.hazeOnRoad;
+    this.paintLook.glowShare.value = look.signs;
+    this.paintLook.hazeLimit.value = look.hazeOnRoad;
+    const { uniforms } = this.water.material;
+    uniforms.deepColor.value.copy(look.seaDeep);
+    uniforms.crestColor.value.copy(look.seaCrest);
+    uniforms.glintColor.value.copy(look.glint);
+    uniforms.foam.value = look.foam;
+    uniforms.moonDirection.value.set(...look.sunFrom).normalize();
+    this.beam.visible = look.beam > 0;
+    this.beam.material.uniforms.power.value = look.beam;
+    this.fleet.setHeadlights(look.headlights);
+    this.effects.setGround(look);
+    this.weather.apply(look, conditions, calm);
+  }
+
+  private shine(state: RaceState): void {
+    const { conditions, tick, time } = state;
+    const look = this.atmosphere;
+    const stormy = conditions.weather === 'storm' && !this.rig.settings.calm;
+    const flash = stormy ? flashAt(conditions.windSeed, tick * DT) : 0;
+    this.skylight.intensity = look.fill * (1 + flash * 0.7);
+    this.moonlight.intensity = look.sunPower * (1 + flash * 0.5);
+    this.fog.color.copy(look.haze).lerp(FLASH_COLOR, flash * 0.35);
+    (this.scene.background as Color).copy(this.fog.color);
+    const lamps = lampsAt(look, time);
+    this.surface.lamps.value = lamps;
+    this.lampLook.glowShare.value = lamps;
+    this.smears.setPower(lamps, look.wet, 1 - Math.max(look.snow * 0.7, look.mist * 0.5));
+  }
+
+  private splashThroughPuddles(state: RaceState, dt: number): void {
+    if (!WEATHER_SPECS[state.conditions.weather].puddles) return;
+    state.cars.forEach((car, index) => {
+      this.splashWait[index] -= dt;
+      if (this.splashWait[index] > 0 || car.airborne || !isInPuddle(this.track, car)) return;
+      this.splashWait[index] = SPLASH_EVERY;
+      this.effects.splash(index, this.fleet);
+    });
+  }
+
   changeEntrants(entrants: Entrant[]): void {
     this.scene.remove(this.fleet.group);
     this.fleet.dispose();
     this.fleet = new CarFleet(this.track, entrants, this.paint);
+    this.fleet.setHeadlights(this.atmosphere.headlights);
     this.scene.add(this.fleet.group);
   }
 
@@ -215,10 +313,14 @@ export class RaceView {
 
   update(poses: CarPose[], state: RaceState, inputs: CarInput[], raceTime: number, dt: number): void {
     this.time += dt;
+    this.follow(state.conditions);
+    this.shine(state);
     for (const clock of this.clocks) clock.value = this.time;
     this.fleet.update(poses, state, inputs, dt, this.rig.settings.calm);
     this.props.update(state, raceTime, dt);
     const pixelScale = this.pixelScale();
+    this.weather.update(state, this.rig, dt, pixelScale);
+    this.splashThroughPuddles(state, dt);
     this.effects.update(this.fleet, state, dt, pixelScale);
     this.smears.update(this.time, pixelScale);
     this.beam.rotation.y = this.time * 0.55;
@@ -233,8 +335,7 @@ export class RaceView {
   render(): RenderStats {
     const { focus, camera } = this.rig;
     this.moonlight.target.position.copy(focus);
-    this.moonlight.position.copy(focus).add(MOON);
-    this.rain.update(this.time, focus);
+    this.moonlight.position.set(...this.atmosphere.sunFrom).add(focus);
     this.renderer.info.reset();
     if (QUALITY_PRESETS[this.quality].bloom) this.composer.render();
     else this.renderer.render(this.scene, camera);

@@ -19,6 +19,44 @@ export function cornerBoard(): BufferGeometry {
   return builder.build();
 }
 
+export function puddleSign(): BufferGeometry {
+  const builder = new ShapeBuilder();
+  builder.box([0.14, 2, 0.14], PALETTE.granite, { at: [0.12, 0.7, 0] });
+  builder.box([0.16, 1.7, 1.9], PALETTE.ink, { at: [0, 2.2, 0] });
+  for (const y of [1.85, 2.45]) {
+    for (let step = 0; step < 4; step++) {
+      builder.box([0.24, 0.2, 0.5], PALETTE.foam, {
+        at: [0, y, (step - 1.5) * 0.4],
+        turn: [step % 2 === 0 ? 0.65 : -0.65, 0, 0],
+        glow: 1.2,
+      });
+    }
+  }
+  return builder.build();
+}
+
+export function windsockPole(): BufferGeometry {
+  return new ShapeBuilder()
+    .cylinder(0.1, 0.16, 5.6, 6, PALETTE.graniteDark, { at: [0, 2.6, 0] })
+    .sphere(0.2, PALETTE.foam, { at: [0, 5.45, 0], glow: 0.6 })
+    .build();
+}
+
+export function windsockCloth(): BufferGeometry {
+  const builder = new ShapeBuilder();
+  const rings = 5;
+  const length = 0.68;
+  const widthAt = (ring: number): number => 0.52 - ring * 0.066;
+  for (let ring = 0; ring < rings; ring++) {
+    builder.cylinder(widthAt(ring), widthAt(ring + 1), length, 9, ring % 2 === 0 ? PALETTE.ember : PALETTE.foam, {
+      at: [(ring + 0.5) * length, 0, 0],
+      turn: [0, 0, Math.PI / 2],
+      glow: 0.7,
+    });
+  }
+  return builder.build();
+}
+
 export function gantryFrame(halfSpan: number): BufferGeometry {
   const builder = new ShapeBuilder();
   for (const side of [-1, 1]) {

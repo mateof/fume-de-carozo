@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { GameAudio } from '../../src/audio/GameAudio';
+import { ceilingCurve, GameAudio } from '../../src/audio/GameAudio';
 import { FakeAudioContext, installFakeAudio } from '../support/fakeAudio';
 
 function unlockedAudio(): { audio: GameAudio; context: FakeAudioContext } {
@@ -70,5 +70,13 @@ describe('GameAudio', () => {
     audio.setLevel(0.7, false);
     audio.click();
     expect(context.notes).toBe(before + 1);
+  });
+
+  it('never sends the speakers more than they can play, and leaves normal levels alone', () => {
+    const curve = ceilingCurve();
+    expect(Math.max(...curve.map(Math.abs))).toBeLessThan(0.95);
+    expect(curve[512]).toBe(0);
+    expect(curve[768]).toBeCloseTo(0.5, 6);
+    curve.slice(1).forEach((level, index) => expect(level).toBeGreaterThan(curve[index]));
   });
 });

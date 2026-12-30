@@ -11,7 +11,9 @@ const BUBBLE = 0xf0a76a;
 const TENTACLE = 0xc9577c;
 const SUCKER = 0xf3b9c4;
 const RIM = 1.2;
-const LID_X = 1.52;
+const LID_X = 1.46;
+const POT_X = -0.4;
+const POT_RADIUS = 0.98;
 
 function addTentacle(builder: ShapeBuilder, points: Point[], thickness: number): void {
   points.slice(1).forEach((to, i) => {
@@ -24,22 +26,22 @@ function addTentacle(builder: ShapeBuilder, points: Point[], thickness: number):
 
 export const pota: VehicleBuilder = ({ car, driver }) => {
   const builder = new ShapeBuilder();
-  builder.slab(ellipse(0.96, 0.92, 18), 0.2, car.paint, { at: [0.1, 0.34, 0] });
-  builder.slab(ellipse(0.62, 0.66, 14, LID_X - 0.1), 0.2, car.paint, { at: [0, 0.34, 0] });
-  builder.cylinder(0.87, 0.74, RIM - 0.5, 20, COPPER, { at: [0.1, (RIM + 0.5) / 2, 0] });
-  builder.cylinder(0.78, 0.78, 0.03, 18, BROTH, { at: [0.1, RIM + 0.005, 0] });
-  for (const [x, z, radius] of [[0.56, 0.34, 0.12], [0.62, -0.26, 0.09], [-0.3, 0.5, 0.1], [-0.36, -0.44, 0.12], [0.3, -0.58, 0.08]] as const) {
-    builder.blob(radius, 1, BUBBLE, { at: [x, RIM + 0.02, z], scale: [1, 0.5, 1] });
+  builder.slab(ellipse(1.04, 0.94, 18, POT_X), 0.2, car.paint, { at: [0, 0.34, 0] });
+  builder.slab(ellipse(0.66, 0.66, 14, LID_X - 0.1), 0.2, car.paint, { at: [0, 0.34, 0] });
+  builder.cylinder(POT_RADIUS, 0.8, RIM - 0.46, 20, COPPER, { at: [POT_X, (RIM + 0.46) / 2, 0] });
+  builder.cylinder(POT_RADIUS - 0.1, POT_RADIUS - 0.1, 0.03, 18, BROTH, { at: [POT_X, RIM + 0.005, 0] });
+  for (const [x, z, radius] of [[0.5, 0.36, 0.12], [0.56, -0.28, 0.09], [-0.42, 0.52, 0.1], [-0.46, -0.44, 0.12], [0.24, -0.66, 0.08]] as const) {
+    builder.blob(radius, 1, BUBBLE, { at: [POT_X + x, RIM + 0.02, z], scale: [1, 0.5, 1] });
   }
-  builder.add(new TorusGeometry(0.84, 0.09, 6, 22), COPPER_LIGHT, { at: [0.1, RIM, 0], turn: [Math.PI / 2, 0, 0], glow: 0.3 });
+  builder.add(new TorusGeometry(POT_RADIUS - 0.05, 0.1, 6, 22), COPPER_LIGHT, { at: [POT_X, RIM, 0], turn: [Math.PI / 2, 0, 0], glow: 0.3 });
   for (const side of SIDES) {
-    builder.add(new TorusGeometry(0.22, 0.075, 6, 10), car.stripePaint, { at: [0.1, RIM - 0.02, side * 0.82], turn: [Math.PI / 2, 0, 0], scale: [1.7, 1, 1] });
+    builder.add(new TorusGeometry(0.2, 0.07, 6, 10), car.stripePaint, { at: [POT_X + 0.1, RIM + 0.04, side * 0.84], turn: [Math.PI / 2, 0, 0], scale: [1.7, 1, 1] });
   }
-  addDriver(builder, driver, [0.08, 1.66, 0]);
-  addTentacle(builder, [[-0.7, RIM - 0.1, 0], [-1.04, 1, 0.04], [-1.5, 0.66, -0.06], [-1.92, 0.6, 0.04]], 0.21);
+  addDriver(builder, driver, [POT_X + 0.12, 1.66, 0]);
+  addTentacle(builder, [[POT_X - 0.76, RIM + 0.06, 0], [POT_X - 1.08, RIM + 0.02, 0.03], [POT_X - 1.34, 0.86, -0.04], [POT_X - 1.62, 0.78, 0.05]], 0.12);
   addHeadlights(builder, [2.02, 0.56, 0.36], 0.14);
   builder.cylinder(0.5, 0.42, 0.5, 14, COPPER, { at: [LID_X, 0.78, 0] });
-  builder.box([0.5, 0.2, 0.9], IRON, { at: [-0.95, 0.4, 0] });
+  builder.box([0.5, 0.2, 0.9], IRON, { at: [-1.1, 0.4, 0] });
 
   const lid = new ShapeBuilder()
     .cylinder(0.5, 0.62, 0.14, 18, COPPER, { at: [0, 0.07, 0] })
@@ -49,10 +51,10 @@ export const pota: VehicleBuilder = ({ car, driver }) => {
 
   const arm = (side: number): MovingPart => {
     const builder = new ShapeBuilder();
-    addTentacle(builder, [[0.34, 0.16, side * -0.06], [-0.22, 0.12, side * 0.16], [-0.72, -0.22, side * 0.34], [-1.16, -0.38, side * 0.26], [-1.42, -0.34, side * -0.04]], 0.22);
+    addTentacle(builder, [[0.2, 0.06, side * -0.08], [-0.14, 0.1, side * 0.1], [-0.42, -0.16, side * 0.22], [-0.7, -0.24, side * 0.08]], 0.12);
     return {
       geometry: builder.build(),
-      at: [-0.56, 1.04, side * 0.54],
+      at: [POT_X - 0.72, RIM, side * 0.5],
       pose: ({ drift, time, stride }) => ({
         turn: [0, side * Math.sin(time * 3.1 + side) * 0.05 * stride - drift * 0.3, Math.abs(drift) * -0.05],
       }),
@@ -68,7 +70,7 @@ export const pota: VehicleBuilder = ({ car, driver }) => {
       },
       ...SIDES.map(arm),
     ],
-    running: [1.2, -0.62].flatMap((x) =>
+    running: [1.2, -0.9].flatMap((x) =>
       mirrored([x, 0.34, x > 0 ? 0.72 : 0.84]).map((at) => ({
         shape: 'small' as const,
         at,
@@ -77,9 +79,9 @@ export const pota: VehicleBuilder = ({ car, driver }) => {
         steers: x > 0,
       })),
     ),
-    tails: mirrored([-1.2, 0.56, 0.4]),
-    exhaust: mirrored([-1.36, 0.42, 0.36]),
-    smoke: mirrored([-0.62, 0, 0.86]),
-    chimney: { at: [0.1, RIM + 0.3, 0], when: 'turbo', color: 0xf2f4ee },
+    tails: mirrored([-1.46, 0.62, 0.42]),
+    exhaust: mirrored([-1.56, 0.44, 0.36]),
+    smoke: mirrored([-0.9, 0, 0.86]),
+    chimney: { at: [POT_X, RIM + 0.3, 0], when: 'turbo', color: 0xf2f4ee },
   };
 };

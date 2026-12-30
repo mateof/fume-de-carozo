@@ -25,6 +25,7 @@ void main() {
 const FRAGMENT = `
 uniform sampler2D noiseMap;
 uniform float time;
+uniform float edges;
 varying vec2 vUv;
 varying float vSeed;
 varying vec3 vView;
@@ -39,6 +40,8 @@ void main() {
   float shine = smoothstep(0.55, 0.75, texture2D(noiseMap, vUv * 0.2 + vSeed).b);
   float ring = rim * (1.0 - smoothstep(0.74, 0.84, edge));
   vec3 color = vec3(0.003, 0.005, 0.01) + rainbow * vec3(0.75, 0.6, 1.1) * (0.035 + ring * 0.42) + vec3(0.3, 0.42, 0.5) * shine * 0.35;
+  float warning = smoothstep(0.66, 0.7, edge) * (1.0 - smoothstep(0.76, 0.8, edge)) * edges;
+  color = mix(color, vec3(0.62, 0.5, 0.8) + rainbow * 0.35, warning);
   gl_FragColor = vec4(color, shape * 0.94);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -51,7 +54,7 @@ export function createOilSlicks(track: Track, noise: Texture): { mesh: Instanced
   const material = new ShaderMaterial({
     vertexShader: VERTEX,
     fragmentShader: FRAGMENT,
-    uniforms: { noiseMap: { value: noise }, time: { value: 0 } },
+    uniforms: { noiseMap: { value: noise }, time: { value: 0 }, edges: { value: 0 } },
     transparent: true,
     depthWrite: false,
   });

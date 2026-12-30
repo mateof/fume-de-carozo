@@ -1,6 +1,7 @@
 import { BufferGeometry, Color, Float32BufferAttribute, Mesh, MeshLambertMaterial, type Texture } from 'three';
 import { clamp, lerp, smoothstep } from '../../sim/math';
 import type { Track } from '../../sim/track/types';
+import type { SurfaceUniforms } from '../atmosphere/surface';
 import { PALETTE } from '../core/palette';
 import type { Landscape } from './landscape';
 import { type Lamp, lampLightAt } from './lamps';
@@ -17,12 +18,17 @@ function groundColor(landscape: Landscape, x: number, y: number, z: number, targ
 
 const VERTEX_HEAD = `
 attribute float wild;
+attribute vec3 lampLight;
+uniform float lamps;
 varying float vWild;
 varying vec3 vGroundWorld;
 `;
 
 const FRAGMENT_HEAD = `
 uniform sampler2D noiseMap;
+uniform float wet;
+uniform float snow;
+uniform float sand;
 varying float vWild;
 varying vec3 vGroundWorld;
 `;
@@ -36,23 +42,27 @@ vec2 slabGround = abs(fract(spot / 6.0) - 0.5);
 float seamGround = smoothstep(0.485, 0.495, max(slabGround.x, slabGround.y));
 float slabTone = fract(sin(dot(floor(spot / 6.0), vec2(12.98, 78.23))) * 437.58);
 float quay = (0.62 + slabTone * 0.32 + fineGround.g * 0.34) * (1.0 - seamGround * 0.5);
-float pool = smoothstep(0.52, 0.66, broadGround.b * 0.7 + middleGround.r * 0.35);
+float pool = smoothstep(0.52, 0.66, broadGround.b * 0.7 + middleGround.r * 0.35) * min(wet, 1.0);
 quay *= 1.0 - pool * 0.42;
 float meadow = 0.5 + middleGround.b * 0.62 + fineGround.g * 0.5 + (broadGround.r - 0.5) * 0.7;
 float wildMix = smoothstep(0.32, 0.62, vWild + (middleGround.r - 0.5) * 0.5);
 diffuseColor.rgb *= mix(quay, meadow, wildMix);
 diffuseColor.rgb += vec3(0.006, 0.03, 0.036) * pool * (1.0 - wildMix) * fineGround.b;
+float snowed = snow * smoothstep(0.12, 0.4, vGroundWorld.y * 0.4 + middleGround.r * 0.3);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.5, 0.58, 0.64) * (0.82 + 0.22 * middleGround.b), snowed * 0.94);
+float dune = sand * smoothstep(0.46, 0.7, broadGround.r * 0.75 + middleGround.b * 0.4);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.32, 0.25, 0.13) * (0.75 + 0.4 * fineGround.g), dune * 0.6);
 `;
 
-function createGroundMaterial(noise: Texture): MeshLambertMaterial {
+function createGroundMaterial(noise: Texture, surface: SurfaceUniforms): MeshLambertMaterial {
   const material = new MeshLambertMaterial({ vertexColors: true });
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.noiseMap = { value: noise };
+    Object.assign(shader.uniforms, surface, { noiseMap: { value: noise } });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${VERTEX_HEAD}`)
       .replace(
         '#include <begin_vertex>',
-        '#include <begin_vertex>\nvWild = wild;\nvGroundWorld = (modelMatrix * vec4(position, 1.0)).xyz;',
+        '#include <begin_vertex>\nvColor.rgb += lampLight * lamps;\nvWild = wild;\nvGroundWorld = (modelMatrix * vec4(position, 1.0)).xyz;',
       );
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${FRAGMENT_HEAD}`)
@@ -61,7 +71,13 @@ function createGroundMaterial(noise: Texture): MeshLambertMaterial {
   return material;
 }
 
-export function createTerrain(track: Track, landscape: Landscape, lamps: Lamp[], noise: Texture): Mesh {
+export function createTerrain(
+  track: Track,
+  landscape: Landscape,
+  lamps: Lamp[],
+  noise: Texture,
+  surface: SurfaceUniforms,
+): Mesh {
   const xs = track.main.samples.map((sample) => sample.x);
   const zs = track.main.samples.map((sample) => sample.z);
   const x0 = Math.min(...xs) - MARGIN;
@@ -70,6 +86,7 @@ export function createTerrain(track: Track, landscape: Landscape, lamps: Lamp[],
   const rows = Math.ceil((Math.max(...zs) + MARGIN - z0) / CELL) + 1;
   const positions = new Float32Array(columns * rows * 3);
   const colors = new Float32Array(columns * rows * 3);
+  const lit = new Float32Array(columns * rows * 3);
   const wilds = new Float32Array(columns * rows);
   const color = new Color();
   const light = new Color();
@@ -85,10 +102,8 @@ export function createTerrain(track: Track, landscape: Landscape, lamps: Lamp[],
       const shade = lerp(0.62, 1, clamp(near.clearance / 6, 0, 1));
       positions.set([x, y, z], index);
       wilds[index / 3] = landscape.wildness(x, z);
-      colors.set(
-        [color.r * (shade + light.r * 5), color.g * (shade + light.g * 5), color.b * (shade + light.b * 5)],
-        index,
-      );
+      colors.set([color.r * shade, color.g * shade, color.b * shade], index);
+      lit.set([color.r * light.r * 5, color.g * light.g * 5, color.b * light.b * 5], index);
     }
   }
   const indices: number[] = [];
@@ -107,10 +122,11 @@ export function createTerrain(track: Track, landscape: Landscape, lamps: Lamp[],
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
   geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
+  geometry.setAttribute('lampLight', new Float32BufferAttribute(lit, 3));
   geometry.setAttribute('wild', new Float32BufferAttribute(wilds, 1));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
-  const mesh = new Mesh(geometry, createGroundMaterial(noise));
+  const mesh = new Mesh(geometry, createGroundMaterial(noise, surface));
   mesh.receiveShadow = true;
   return mesh;
 }

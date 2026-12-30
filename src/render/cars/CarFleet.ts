@@ -8,6 +8,7 @@ import {
   Matrix4,
   MeshBasicMaterial,
   Quaternion,
+  type ShaderMaterial,
   Vector3,
 } from 'three';
 import type { Entrant } from '../../garage/appearance';
@@ -100,6 +101,11 @@ export class CarFleet {
         shake: 0,
       },
     }));
+  }
+
+  setHeadlights(power: number): void {
+    this.headlights.visible = power > 0;
+    (this.headlights.material as ShaderMaterial).uniforms.power.value = power;
   }
 
   land(car: number, strength: number): void {

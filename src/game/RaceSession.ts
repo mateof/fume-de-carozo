@@ -16,6 +16,7 @@ import type { Track } from '../sim/track/types';
 import { DT } from '../sim/tuning';
 import type { CarInput, RaceState, SimEvent } from '../sim/types';
 import type { VehicleId } from '../sim/vehicles';
+import type { WeatherId } from '../sim/weather';
 
 const MAX_STEPS = 6;
 
@@ -25,6 +26,8 @@ export interface SessionOptions {
   withPlayer: boolean;
   laps?: number;
   vehicles?: readonly VehicleId[];
+  weather?: WeatherId;
+  windSeed?: number;
 }
 
 export class RaceSession {
@@ -47,6 +50,8 @@ export class RaceSession {
       cars: FIELD_SIZE,
       laps: options.laps,
       vehicles: options.vehicles ?? GRID_VEHICLES,
+      weather: options.weather,
+      windSeed: options.windSeed,
     });
     this.lines = paceField(routes, this.state);
     this.after = this.state.cars.map(poseOf);

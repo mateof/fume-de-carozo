@@ -2,6 +2,7 @@ import { Color, Group, type Texture } from 'three';
 import { driftLevel } from '../../sim/drift';
 import { clamp } from '../../sim/math';
 import type { RaceState, SimEvent } from '../../sim/types';
+import type { Atmosphere } from '../atmosphere/looks';
 import type { CarFleet, CarVisual } from '../cars/CarFleet';
 import type { Point } from '../cars/models/vehicleModel';
 import { linearColor, PALETTE } from '../core/palette';
@@ -13,7 +14,6 @@ import { SkidMarks } from './SkidMarks';
 const MIST = linearColor(0xb9cbca, 0.55);
 const SMOKE_BY_LEVEL = [linearColor(0xe4ece8, 0.8), linearColor(0xffe08a, 1.15), linearColor(0xff8f55, 1.3)];
 const SPARK_BY_LEVEL = [linearColor(PALETTE.foam, 1.2), linearColor(PALETTE.maize, 3), linearColor(PALETTE.ember, 4.2)];
-const SPRAY = linearColor(0x9fc3c4, 0.5);
 const WATER = linearColor(0xbfe6e4, 0.8);
 const SCRAPE = linearColor(0xffb060, 4);
 const DUST = linearColor(0x8c9a86, 0.5);
@@ -43,6 +43,9 @@ export class RaceEffects {
   private readonly trailColors: Color[];
   private readonly carry: number[];
   private trailClock = 0;
+  private spray = linearColor(0x9fc3c4, 0.5);
+  private sprayShare = 1;
+  private loose = DUST;
 
   constructor(
     private readonly cars: number,
@@ -60,6 +63,12 @@ export class RaceEffects {
   setShare(share: number): void {
     this.puffs.setShare(share);
     this.sparks.setShare(share);
+  }
+
+  setGround({ spray, sprayShare, snow, sand }: Atmosphere): void {
+    this.spray = spray;
+    this.sprayShare = sprayShare;
+    this.loose = snow > 0 || sand > 0 ? spray : DUST;
   }
 
   reset(): void {
@@ -121,13 +130,13 @@ export class RaceEffects {
         life: 0.75 + Math.random() * 0.55,
         size: 1,
         growth: 4.6,
-        color: car.onVerge ? DUST : SMOKE_BY_LEVEL[drifting ? level : 0],
+        color: car.onVerge ? this.loose : SMOKE_BY_LEVEL[drifting ? level : 0],
         alpha: 0.42,
         drag: 1.6,
       });
     }
     const wet = speed > 20 ? clamp((speed - 20) / 30, 0, 1) * 26 : 0;
-    for (let i = this.due(index * SPAWNERS + 1, car.onVerge ? wet * 1.6 : wet, dt); i > 0; i--) {
+    for (let i = this.due(index * SPAWNERS + 1, car.onVerge ? wet * 1.6 : wet * this.sprayShare, dt); i > 0; i--) {
       this.puffs.spawn({
         x: visual.x - cos * 2 + random(0.9),
         y: visual.y + 0.25,
@@ -138,7 +147,7 @@ export class RaceEffects {
         life: 0.42,
         size: 0.5,
         growth: 2,
-        color: car.onVerge ? DUST : SPRAY,
+        color: car.onVerge ? this.loose : this.spray,
         alpha: 0.2,
         gravity: 3,
       });
@@ -162,6 +171,12 @@ export class RaceEffects {
         gravity: flame ? 0 : 14,
       });
     }
+  }
+
+  splash(index: number, fleet: CarFleet): void {
+    const { x, ground, z, vx, vz } = fleet.visuals[index];
+    const count = Math.round(clamp(Math.hypot(vx, vz) * 0.6, 4, 24));
+    this.burst(this.puffs, count, { x, y: ground, z }, { spread: 8, rise: 6, life: 0.6, size: 0.7, growth: 2.2, color: WATER, alpha: 0.5, gravity: 14 });
   }
 
   private breathe(index: number, fleet: CarFleet, dt: number): void {

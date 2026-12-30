@@ -29,6 +29,7 @@ void main() {
 }`;
 
 const HEADLIGHT_FRAGMENT = `
+uniform float power;
 varying vec2 vUv;
 varying float vStrength;
 void main() {
@@ -39,7 +40,7 @@ void main() {
   float right = 1.0 - smoothstep(0.0, spread * 0.75, abs(side + 0.16));
   float fade = smoothstep(0.0, 0.07, along) * pow(max(1.0 - along, 0.0), 1.7);
   float light = (left * left + right * right) * fade;
-  gl_FragColor = vec4(vec3(1.0, 0.9, 0.68) * light * 0.3 * vStrength, 1.0);
+  gl_FragColor = vec4(vec3(1.0, 0.9, 0.68) * light * 0.3 * vStrength * power, 1.0);
 }`;
 
 function instancedPlane(count: number, material: ShaderMaterial, order: number): InstancedMesh {
@@ -73,6 +74,7 @@ export function createHeadlights(count: number): InstancedMesh {
     new ShaderMaterial({
       vertexShader: VERTEX,
       fragmentShader: HEADLIGHT_FRAGMENT,
+      uniforms: { power: { value: 1 } },
       transparent: true,
       depthWrite: false,
       blending: AdditiveBlending,

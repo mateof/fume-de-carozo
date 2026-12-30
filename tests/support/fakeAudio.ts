@@ -36,6 +36,7 @@ class FakeNode {
   readonly gain = param();
   readonly frequency = param();
   readonly pan = param();
+  readonly Q = param();
 
   constructor(private readonly context: FakeAudioContext) {}
 
@@ -48,6 +49,8 @@ class FakeNode {
   }
 
   stop(): void {}
+
+  disconnect(): void {}
 }
 
 export function installFakeAudio(): void {
