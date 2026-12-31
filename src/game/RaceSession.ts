@@ -1,4 +1,3 @@
-import { GRID_VEHICLES } from '../garage/appearance';
 import { blendPoses, type CarPose, poseOf } from '../render/cars/pose';
 import type { DrivingLines, Routes } from '../sim/ai/drivingLine';
 import {
@@ -25,7 +24,7 @@ export interface SessionOptions {
   seed: number;
   withPlayer: boolean;
   laps?: number;
-  vehicles?: readonly VehicleId[];
+  vehicles: readonly VehicleId[];
   weather?: WeatherId;
   windSeed?: number;
 }
@@ -49,7 +48,7 @@ export class RaceSession {
       seed: options.seed,
       cars: FIELD_SIZE,
       laps: options.laps,
-      vehicles: options.vehicles ?? GRID_VEHICLES,
+      vehicles: options.vehicles,
       weather: options.weather,
       windSeed: options.windSeed,
     });

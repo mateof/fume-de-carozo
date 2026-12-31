@@ -1,5 +1,6 @@
 import type { CarInput } from '../sim/types';
 import { type DriveAction, inputFromActions, KEY_ACTIONS, type MenuCommand, mergeInputs } from './controls';
+import { isWriting } from '../ui/navigate';
 import { Gamepads } from './Gamepads';
 
 export type InputDevice = 'keyboard' | 'gamepad' | 'touch';
@@ -68,7 +69,7 @@ export class InputHub {
 
   private onKey(event: KeyboardEvent, down: boolean): void {
     if (event.key === 'Meta') this.keys.clear();
-    if (!KEY_ACTIONS[event.code]) return;
+    if (!KEY_ACTIONS[event.code] || (down && isWriting(event))) return;
     if (!down) this.keys.delete(event.code);
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (down) this.keys.add(event.code);

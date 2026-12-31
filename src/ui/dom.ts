@@ -49,5 +49,7 @@ export const ICONS = {
   cross: 'M6 6l12 12M18 6 6 18',
   square: 'M6 6h12v12H6z',
   triangle: 'M12 5 20 19H4z',
+  gust: 'M3 12h15M12 6l6 6-6 6M3 7h4M3 17h4',
+  here: 'M5 8h14l-7 9z',
   circle: 'M12 5a7 7 0 1 0 0 14 7 7 0 1 0 0-14z',
 } as const;

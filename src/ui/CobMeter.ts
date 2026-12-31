@@ -6,6 +6,8 @@ const ROWS = 2;
 export class CobMeter {
   readonly root: HTMLElement;
   private readonly kernels: HTMLElement[] = [];
+  private readonly mark = element('span', { class: 'cob-mark', 'aria-hidden': 'true', hidden: true });
+  private marked = Infinity;
   private shown = -1;
   private mode = '';
 
@@ -18,7 +20,14 @@ export class CobMeter {
         grid.append(kernel);
       }
     }
+    grid.append(this.mark);
     this.root = element('div', { class: 'cob' }, grid);
+  }
+
+  markAt(amount: number): void {
+    this.marked = amount;
+    this.mark.hidden = false;
+    this.mark.style.setProperty('--at', `${amount * 100}%`);
   }
 
   set(amount: number, active: boolean, ready: boolean): void {
@@ -27,6 +36,7 @@ export class CobMeter {
       this.kernels.forEach((kernel, index) => kernel.classList.toggle('lit', index < lit));
       this.shown = lit;
     }
+    this.mark.classList.toggle('reached', amount >= this.marked);
     const mode = active ? 'burning' : ready ? 'ready' : 'low';
     if (mode !== this.mode) {
       this.root.dataset.mode = mode;

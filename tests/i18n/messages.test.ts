@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { formatGap, formatTime } from '../../src/i18n/format';
 import { LANGUAGES, MESSAGES, preferredLanguage } from '../../src/i18n/messages';
+import { PAINT_NAMES } from '../../src/i18n/paints';
+import { VEHICLE_NAMES, VEHICLE_TEXTS } from '../../src/i18n/vehicles';
 import { glyphFor } from '../../src/lettering/glyphs';
 
 describe('messages', () => {
@@ -24,6 +26,21 @@ describe('messages', () => {
     expect(preferredLanguage(['es-MX'])).toBe('es');
     expect(preferredLanguage(['en-GB'])).toBe('en');
     expect(LANGUAGES).toContain(preferredLanguage([]));
+  });
+});
+
+describe('garage texts', () => {
+  it.each(LANGUAGES)('describe every vehicle and paint in %s', (language) => {
+    for (const { trait, line } of Object.values(VEHICLE_TEXTS[language])) {
+      for (const text of [trait, line]) expect(text).toMatch(/^[^\u2014]+\.$/);
+    }
+    const paints = Object.values(PAINT_NAMES[language]);
+    expect(new Set(paints).size).toBe(paints.length);
+  });
+
+  it('can letter the name of every vehicle with its own typeface', () => {
+    const letters = [...Object.values(VEHICLE_NAMES).join('').replaceAll(' ', '')];
+    expect(letters.filter((letter) => glyphFor(letter) === undefined)).toEqual([]);
   });
 });
 

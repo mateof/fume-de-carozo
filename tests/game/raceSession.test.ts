@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { RaceSession } from '../../src/game/RaceSession';
-import { GRID_VEHICLES } from '../../src/garage/appearance';
+import { PLAYER_ENTRANT } from '../../src/garage/appearance';
+import { gridWith, vehiclesOf } from '../../src/garage/grid';
 import { VEHICLES } from '../../src/sim/vehicles';
 import { COUNTDOWN_SECONDS, DT } from '../../src/sim/tuning';
 import { input, lines, track } from '../sim/helpers';
 
-const options = { difficulty: 'normal', seed: 5, withPlayer: true } as const;
+const vehicles = vehiclesOf(gridWith(PLAYER_ENTRANT));
+const options = { difficulty: 'normal', seed: 5, withPlayer: true, vehicles } as const;
 
 describe('RaceSession', () => {
   it('reaches the same race whatever the refresh rate of the screen', () => {
@@ -35,11 +37,10 @@ describe('RaceSession', () => {
     expect(seen.filter((type) => type === 'go')).toHaveLength(1);
   });
 
-  it('races the same vehicles that the grid shows, or the ones it is given', () => {
-    const grid = new RaceSession(track, lines, options);
-    expect(grid.state.cars.map(({ vehicle }) => vehicle)).toEqual(GRID_VEHICLES);
-    const vehicles = VEHICLES.slice(4);
-    const chosen = new RaceSession(track, lines, { ...options, vehicles });
-    expect(chosen.state.cars.map(({ vehicle }) => vehicle)).toEqual(vehicles);
+  it('races the vehicles it is given', () => {
+    for (const given of [vehicles, VEHICLES.slice(4)]) {
+      const session = new RaceSession(track, lines, { ...options, vehicles: given });
+      expect(session.state.cars.map(({ vehicle }) => vehicle)).toEqual(given);
+    }
   });
 });

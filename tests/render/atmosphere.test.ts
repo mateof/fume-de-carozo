@@ -16,7 +16,7 @@ const expectColor = (color: Color, wanted: Color): void => {
 };
 
 describe('atmosphere', () => {
-  it('keeps the night with drizzle exactly as the game was drawn before the weather', () => {
+  it('keeps the night with drizzle as the game was drawn before the weather, now with its edges marked', () => {
     const look = atmosphereOf('night', 'drizzle');
     expect(look).toMatchObject({
       hazeDensity: 0.0056,
@@ -34,7 +34,7 @@ describe('atmosphere', () => {
       beam: 1,
       signs: 1,
       windows: 1,
-      edges: 0,
+      edges: 0.7,
       wet: 1,
       snow: 0,
       sand: 0,
@@ -57,9 +57,8 @@ describe('atmosphere', () => {
     }
   });
 
-  it('marks the edges of the road with a dark base in everything but the original night', () => {
+  it('marks the edges of the road with a dark base at any hour and in any weather', () => {
     for (const { hour, weather, look } of every) {
-      if (hour === 'night' && weather === 'drizzle') continue;
       expect(look.edges, `${weather} ${hour}`).toBeGreaterThanOrEqual(0.7);
     }
   });

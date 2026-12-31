@@ -87,7 +87,7 @@ const HOUR_LOOKS: Record<HourId, HourLook> = {
     beam: 1,
     signs: 1,
     windows: 1,
-    edges: 0,
+    edges: 0.7,
     seaDeep: linearColor(PALETTE.sea, 0.75),
     seaCrest: linearColor(0x1c6066),
     glint: new Color().setRGB(0.42, 0.72, 0.74).multiplyScalar(0.75),

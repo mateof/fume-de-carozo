@@ -38,6 +38,7 @@ import { linearColor, PALETTE } from './core/palette';
 import { createPaintMaterial, createSolidMaterial, createSolidUniforms } from './core/solidMaterial';
 import { createNoiseTexture, createPuffTexture } from './core/textures';
 import { RaceEffects } from './effects/RaceEffects';
+import { type Frame, Showroom } from './garage/Showroom';
 import { QUALITY_PRESETS, type QualityLevel } from './quality';
 import { createLighthouseBeam } from './world/beam';
 import { CourseProps } from './world/courseProps';
@@ -54,6 +55,7 @@ import { createWater } from './world/water';
 
 const SHADOW_REACH = 44;
 const SPLASH_EVERY = 0.14;
+const SPOT_HEIGHT = 2.6;
 const FLASH_COLOR = linearColor(0xb8cbe6, 0.55);
 
 export interface RenderStats {
@@ -64,6 +66,7 @@ export interface RenderStats {
 export class RaceView {
   readonly rig = new CameraRig();
   fleet: CarFleet;
+  readonly showroom: Showroom;
   private readonly renderer: WebGLRenderer;
   private readonly scene = new Scene();
   private readonly moonlight = new DirectionalLight();
@@ -152,10 +155,9 @@ export class RaceView {
       this.weather.group,
     );
 
-    this.paint.envMap = this.createReflections();
-    canvas.addEventListener('webglcontextrestored', () => {
-      this.paint.envMap = this.createReflections();
-    });
+    this.showroom = new Showroom(track);
+    this.reflect();
+    canvas.addEventListener('webglcontextrestored', () => this.reflect());
     this.fleet = new CarFleet(track, entrants, this.paint);
     this.effects = new RaceEffects(entrants.length, createPuffTexture());
     this.splashWait = entrants.map(() => 0);
@@ -167,6 +169,12 @@ export class RaceView {
     this.composer.addPass(new RenderPass(this.scene, this.rig.camera));
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
+  }
+
+  private reflect(): void {
+    const reflections = this.createReflections();
+    this.paint.envMap = reflections;
+    this.showroom.reflections = reflections;
   }
 
   private createReflections() {
@@ -324,6 +332,19 @@ export class RaceView {
     this.effects.update(this.fleet, state, dt, pixelScale);
     this.smears.update(this.time, pixelScale);
     this.beam.rotation.y = this.time * 0.55;
+  }
+
+  renderShowroom(frame: Frame): void {
+    this.showroom.render(this.renderer, this.width, this.height, frame);
+    this.applied = '';
+  }
+
+  drawPortrait(entrant: Entrant, canvas: HTMLCanvasElement): void {
+    this.showroom.portrait(this.renderer, entrant, canvas);
+  }
+
+  spotAbove(car: number): { x: number; y: number } {
+    return this.rig.project(this.fleet.visuals[car], SPOT_HEIGHT);
   }
 
   private pixelScale(): number {

@@ -1,5 +1,5 @@
-import { PLAYER_SLOT } from '../sim/ai/field';
 import type { VehicleId } from '../sim/vehicles';
+import { PAINTS } from './paints';
 
 export const STRIPES = ['none', 'center', 'double', 'cob'] as const;
 export const HELMETS = ['plain', 'band', 'halves'] as const;
@@ -30,12 +30,11 @@ export interface Entrant {
 }
 
 const INK = 0x10202a;
-const FOAM = 0xf1f0e2;
-const MAIZE = 0xffc31f;
+const { foam: FOAM, maize: MAIZE, black: BLACK } = PAINTS;
 
 export const PLAYER_ENTRANT: Entrant = {
-  car: { vehicle: 'lura', paint: MAIZE, stripe: 'center', stripePaint: INK, trim: INK, number: 7 },
-  driver: { name: '', helmet: 'band', helmetPaint: FOAM, helmetAccent: 0xff5a2a, suit: INK },
+  car: { vehicle: 'lura', paint: MAIZE, stripe: 'center', stripePaint: BLACK, trim: BLACK, number: 7 },
+  driver: { name: '', helmet: 'band', helmetPaint: FOAM, helmetAccent: PAINTS.orange, suit: BLACK },
 };
 
 export const RIVAL_ENTRANTS: readonly Entrant[] = [
@@ -68,9 +67,3 @@ export const RIVAL_ENTRANTS: readonly Entrant[] = [
     driver: { name: 'Xiana', helmet: 'plain', helmetPaint: 0x5fe0d0, helmetAccent: INK, suit: INK },
   },
 ];
-
-export const GRID_VEHICLES: readonly VehicleId[] = [
-  ...RIVAL_ENTRANTS.slice(0, PLAYER_SLOT),
-  PLAYER_ENTRANT,
-  ...RIVAL_ENTRANTS.slice(PLAYER_SLOT),
-].map(({ car }) => car.vehicle);

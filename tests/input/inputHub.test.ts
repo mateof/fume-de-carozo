@@ -33,6 +33,16 @@ describe('InputHub', () => {
     expect(hub.drivingInput()).toEqual(IDLE_INPUT);
   });
 
+  it.each(['KeyW', 'KeyA', 'KeyR', 'Space'])('leaves %s to the text being written', (code) => {
+    const name = page.document.createElement('input');
+    name.setAttribute('type', 'text');
+    const press = Object.assign(new Event('keydown', { cancelable: true }), { code, key: code });
+    Object.defineProperty(press, 'target', { value: name });
+    page.window.dispatchEvent(press);
+    expect(hub.drivingInput()).toEqual(IDLE_INPUT);
+    expect(press.defaultPrevented).toBe(false);
+  });
+
   it('ignores browser shortcuts', () => {
     key('keydown', 'KeyR', { ctrlKey: true });
     expect(hub.drivingInput().rescue).toBe(false);

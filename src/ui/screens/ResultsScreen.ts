@@ -1,4 +1,5 @@
 import type { Entrant } from '../../garage/appearance';
+import { cssPaint } from '../../garage/paints';
 import { EMPTY_TIME, formatGap, formatTime } from '../../i18n/format';
 import type { Messages } from '../../i18n/messages';
 import { button, element, setText } from '../dom';
@@ -14,6 +15,7 @@ export interface ResultsView {
   player: number;
   newRace: boolean;
   newLap: boolean;
+  countsForRecords: boolean;
 }
 
 export interface ResultsActions {
@@ -28,10 +30,11 @@ export class ResultsScreen {
   private readonly table = element('table');
   private readonly againText = element('span');
   private readonly menuText = element('span');
+  private readonly unrecorded = element('p', { class: 'unrecorded' });
   private shown = '';
 
   constructor(
-    private readonly entrants: Entrant[],
+    public entrants: readonly Entrant[],
     actions: ResultsActions,
   ) {
     this.root = element(
@@ -42,6 +45,7 @@ export class ResultsScreen {
         { class: 'sheet-body' },
         this.title,
         this.record,
+        this.unrecorded,
         this.table,
         element(
           'div',
@@ -54,7 +58,7 @@ export class ResultsScreen {
   }
 
   update(messages: Messages, view: ResultsView): void {
-    const signature = JSON.stringify([messages.results, view]);
+    const signature = JSON.stringify([messages.results, view, this.entrants]);
     if (signature === this.shown) return;
     this.shown = signature;
     const place = view.rows.findIndex((row) => row.car === view.player) + 1;
@@ -64,6 +68,8 @@ export class ResultsScreen {
     const news = [view.newRace ? messages.bestRace : '', view.newLap ? messages.bestLap : ''].filter(Boolean);
     this.record.hidden = news.length === 0;
     setText(this.record, `${messages.newRecord}: ${news.join(' · ').toLowerCase()}`);
+    this.unrecorded.hidden = view.countsForRecords;
+    setText(this.unrecorded, messages.unrecorded);
     setText(this.againText, messages.again);
     setText(this.menuText, messages.menu);
     this.table.replaceChildren(this.head(messages), this.body(messages, view));
@@ -80,7 +86,7 @@ export class ResultsScreen {
       const { car, driver } = this.entrants[row.car];
       const mine = row.car === view.player;
       const plate = element('i', { class: 'plate' }, String(car.number));
-      plate.style.setProperty('--paint', `#${car.paint.toString(16).padStart(6, '0')}`);
+      plate.style.setProperty('--paint', cssPaint(car.paint));
       const total =
         row.finishedAt === null || winner === null
           ? messages.racing
@@ -91,7 +97,7 @@ export class ResultsScreen {
         'tr',
         { class: mine ? 'mine' : undefined },
         element('td', {}, String(index + 1)),
-        element('th', { scope: 'row' }, plate, mine ? messages.you : driver.name),
+        element('th', { scope: 'row' }, plate, driver.name || messages.you),
         element('td', {}, total),
         element('td', {}, row.bestLap === null ? EMPTY_TIME : formatTime(row.bestLap)),
       );

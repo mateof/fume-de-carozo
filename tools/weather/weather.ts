@@ -2,7 +2,8 @@ import { gustArrow } from '../../src/atmosphere/gusts';
 import { HOURS, type HourId } from '../../src/atmosphere/hours';
 import { GameAudio } from '../../src/audio/GameAudio';
 import { RaceSession } from '../../src/game/RaceSession';
-import { PLAYER_ENTRANT, RIVAL_ENTRANTS } from '../../src/garage/appearance';
+import { PLAYER_ENTRANT } from '../../src/garage/appearance';
+import { gridWith, vehiclesOf } from '../../src/garage/grid';
 import { RaceView } from '../../src/render/RaceView';
 import { buildDrivingLines } from '../../src/sim/ai/drivingLine';
 import { PLAYER_SLOT } from '../../src/sim/ai/field';
@@ -21,8 +22,7 @@ const LAPS = 3;
 
 const track = buildTrack(peiraoVello);
 const routes = buildDrivingLines(track);
-const entrants = [...RIVAL_ENTRANTS];
-entrants.splice(PLAYER_SLOT, 0, PLAYER_ENTRANT);
+const entrants = gridWith(PLAYER_ENTRANT);
 
 function find<T extends Element>(selector: string, kind: new () => T): T {
   const found = document.querySelector(selector);
@@ -36,6 +36,7 @@ function raceIn(weather: WeatherId): RaceSession {
     seed: 5,
     withPlayer: false,
     laps: LAPS,
+    vehicles: vehiclesOf(entrants),
     weather,
     windSeed: 7,
   });

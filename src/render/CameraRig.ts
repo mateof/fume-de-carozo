@@ -106,6 +106,16 @@ export class CameraRig {
     this.camera.rotateZ(Math.sin(this.time * 57) * amount * 0.012);
   }
 
+  get viewBearing(): number {
+    return Math.atan2(this.focus.z - this.camera.position.z, this.focus.x - this.camera.position.x);
+  }
+
+  project(car: CarVisual, height: number): { x: number; y: number } {
+    this.camera.updateMatrixWorld();
+    const spot = new Vector3(car.x, car.y + height, car.z).project(this.camera);
+    return { x: ((spot.x + 1) / 2) * this.width, y: ((1 - spot.y) / 2) * this.height };
+  }
+
   cruise(car: CarVisual, dt: number): void {
     this.watch(car);
     this.time += dt;

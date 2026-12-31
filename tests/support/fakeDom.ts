@@ -26,6 +26,7 @@ export class FakeElement extends EventTarget {
   checked = false;
   value = '';
   scrollTop = 0;
+  scrollLeft = 0;
 
   constructor(readonly tag: string) {
     super();
@@ -66,6 +67,10 @@ export class FakeElement extends EventTarget {
     this.attributes.set(name, value);
     if (name === 'class') this.className = value;
     if (name === 'hidden') this.hidden = true;
+  }
+
+  getAttribute(name: string): string | null {
+    return this.attributes.get(name) ?? null;
   }
 
   append(...nodes: (FakeElement | string)[]): void {

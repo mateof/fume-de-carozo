@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { GRID_VEHICLES, PLAYER_ENTRANT, RIVAL_ENTRANTS } from '../../src/garage/appearance';
+import { PLAYER_ENTRANT, RIVAL_ENTRANTS } from '../../src/garage/appearance';
+import { gridWith, vehiclesOf } from '../../src/garage/grid';
 import { FIELD_SIZE, PLAYER_SLOT } from '../../src/sim/ai/field';
 
 describe('entrants', () => {
@@ -21,7 +22,8 @@ describe('entrants', () => {
       Brais: 'pota',
       Xiana: 'motocarro',
     });
-    expect(new Set(GRID_VEHICLES).size).toBe(FIELD_SIZE);
-    expect(GRID_VEHICLES[PLAYER_SLOT]).toBe('lura');
+    const vehicles = vehiclesOf(gridWith(PLAYER_ENTRANT));
+    expect(new Set(vehicles).size).toBe(FIELD_SIZE);
+    expect(vehicles[PLAYER_SLOT]).toBe('lura');
   });
 });
