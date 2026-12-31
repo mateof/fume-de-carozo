@@ -1,11 +1,15 @@
-import { BufferGeometry, DoubleSide, Float32BufferAttribute, Group, Mesh, ShaderMaterial, type Texture } from 'three';
+import { BufferGeometry, DoubleSide, Float32BufferAttribute, Group, type Material, Mesh, ShaderMaterial, type Texture } from 'three';
 import { pointAt, roadOf } from '../../sim/track/locate';
 import type { PatchDefinition, Tide, Track } from '../../sim/track/types';
 import { SWELL } from '../../sim/tuning';
+import { placeInstances, type Spot } from '../core/instances';
+import { surgePaint, surgeSign } from './shapes/course';
 
 const STEP = 1.5;
 const COLUMNS = 12;
 const SHEET_LIFT = 0.07;
+const SIGN_BEFORE = 38;
+const PAINT_BEFORE = 4;
 const PLUME = { rows: 6, height: 7.5, calmHeight: 2.2, lean: 2.6 };
 
 const TIDE = `
@@ -183,13 +187,30 @@ function addPlume(ribbon: Ribbon, track: Track, patch: Tidal): void {
   ribbon.stitch(rings, PLUME.rows + 1);
 }
 
+function addWarnings(group: Group, track: Track, patches: Tidal[], marks: Material): void {
+  const spotAt = ({ road }: Tidal, distance: number, lateral: number): Spot => {
+    const { x, y, z, tx, tz } = pointAt(roadOf(track, road), distance, lateral);
+    return { x, y, z, turn: -Math.atan2(tz, tx) };
+  };
+  const signs = patches.flatMap((patch) => {
+    const road = roadOf(track, patch.road);
+    const before = patch.from - SIGN_BEFORE;
+    const aside = pointAt(road, before, 0).halfWidth + road.verge + 2.6;
+    return [-aside, aside].map((lateral) => spotAt(patch, before, lateral));
+  });
+  group.add(placeInstances(surgeSign(), marks, signs));
+  for (const patch of patches) {
+    group.add(placeInstances(surgePaint(patch.width), marks, [spotAt(patch, patch.from - PAINT_BEFORE, patch.lateral)], false));
+  }
+}
+
 export interface Surges {
   group: Group;
   setLight(airlight: number): void;
   update(raceTime: number, time: number, calm: boolean): void;
 }
 
-export function createSurges(track: Track, noise: Texture): Surges {
+export function createSurges(track: Track, noise: Texture, marks: Material): Surges {
   const group = new Group();
   const uniforms = {
     noiseMap: { value: noise },
@@ -213,6 +234,7 @@ export function createSurges(track: Track, noise: Texture): Surges {
     plume.renderOrder = 6;
     plume.frustumCulled = false;
     group.add(sheet, plume);
+    addWarnings(group, track, tidal, marks);
   }
   return {
     group,

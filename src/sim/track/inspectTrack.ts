@@ -1,6 +1,6 @@
 import { buildRoutes, paceRoutes } from '../ai/drivingLine';
 import { handlingOf } from '../handling';
-import { tailOf } from '../obstacles';
+import { sweepsAcross, tailOf } from '../obstacles';
 import { CAR } from '../tuning';
 import type { RoadName } from '../types';
 import { buildTrack } from './buildTrack';
@@ -17,6 +17,7 @@ const GRID_LENGTH = 55;
 const GRID_CLEARANCE = 60;
 const GRID_CURVATURE = 1 / 90;
 const FREE_LANE = 3.4;
+const SWEEP_BEYOND = 4;
 const SAME_STRETCH = 14;
 const HAZARD_SPACING = 25;
 const JOIN_LENGTH = 45;
@@ -189,7 +190,7 @@ function inspectHazards(track: Track): string[] {
   const faults: string[] = [];
   const spots = [
     ...[...ramps, ...oils, ...puddles, ...crates].map(({ road, distance, lateral }) => ({ road, distance, lateral, tail: 0 })),
-    ...obstacles.flatMap((item) =>
+    ...obstacles.filter((item) => !sweepsAcross(item)).flatMap((item) =>
       lateralsOf(item).map((lateral) => ({ road: item.road, distance: item.distance, lateral, tail: tailOf(item) })),
     ),
   ];
@@ -199,8 +200,17 @@ function inspectHazards(track: Track): string[] {
     const onRoad = Math.abs(spot.lateral) < halfWidth || spot.lateral * spot.tail > 0;
     if (spot.distance >= road.length || !onRoad) faults.push(`has something off the road at ${spot.distance} m`);
   }
-  for (const item of obstacles) {
-    const together = obstacles.filter((other) => other.road === item.road && metresBetween(track, item, other) <= SAME_STRETCH);
+  const staying = obstacles.filter((item) => !sweepsAcross(item));
+  for (const item of obstacles.filter(sweepsAcross)) {
+    const road = roadOf(track, item.road);
+    const { halfWidth } = poseAt(road, item.distance);
+    const rests = lateralsOf(item).every((lateral) => Math.abs(lateral) - item.radius >= halfWidth);
+    const reaches = lateralsOf(item).some((lateral) => Math.abs(lateral) > halfWidth + road.verge + SWEEP_BEYOND);
+    if (!rests || reaches) faults.push(`does not leave the road clear when it rests at ${item.distance} m`);
+    if (halfWidth - item.radius <= FREE_LANE) faults.push(`is too narrow for what crosses it at ${item.distance} m`);
+  }
+  for (const item of staying) {
+    const together = staying.filter((other) => other.road === item.road && metresBetween(track, item, other) <= SAME_STRETCH);
     if (widestLane(poseAt(roadOf(track, item.road), item.distance).halfWidth, together) <= FREE_LANE) {
       faults.push(`leaves no free lane at ${item.distance} m`);
     }

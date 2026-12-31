@@ -52,6 +52,35 @@ export function facingRoad(landscape: Landscape, spot: Spot): Spot {
   return { ...spot, turn: Math.atan2(-dx, -dz), scale: 1 };
 }
 
+interface FrontRule {
+  width: number;
+  depth: number;
+  setback: number;
+  accepts: (x: number, z: number) => boolean;
+}
+
+export function streetFronts(track: Track, landscape: Landscape, rule: FrontRule): Spot[] {
+  const { main } = track;
+  const { width, depth, setback } = rule;
+  const spots: Spot[] = [];
+  for (let distance = 0; distance < main.length; distance += width / 4) {
+    const { halfWidth } = pointAt(main, distance, 0);
+    for (const side of [-1, 1]) {
+      const offsetTo = (along: number, inward: number): { x: number; z: number } =>
+        pointAt(main, distance + along, side * (halfWidth + main.verge + setback + inward));
+      const center = pointAt(main, distance, side * (halfWidth + main.verge + setback + depth / 2));
+      const { x, z, tx, tz } = center;
+      if (spots.some((spot) => Math.hypot(spot.x - x, spot.z - z) < width * 1.04)) continue;
+      const corners = [-1, 1].flatMap((end) => [offsetTo((end * width) / 2, 0), offsetTo((end * width) / 2, depth)]);
+      const fits = [center, ...corners].every(
+        (corner) => landscape.proximity(corner.x, corner.z).clearance > setback * 0.7 && rule.accepts(corner.x, corner.z),
+      );
+      if (fits) spots.push({ x, y: landscape.height(x, z), z, turn: -Math.atan2(tz, tx) + (side > 0 ? Math.PI : 0) });
+    }
+  }
+  return spots;
+}
+
 export function addCourseMarks(
   group: Group,
   track: Track,

@@ -25,6 +25,7 @@ export interface RoadLook {
   stone: number;
   grass: number;
   dirt: number;
+  cobbles?: number;
 }
 
 export interface LampLook {

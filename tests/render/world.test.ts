@@ -1,13 +1,16 @@
-import { BufferGeometry, InstancedMesh, type Material, Mesh, type Object3D, Points, type ShaderMaterial, Texture } from 'three';
+import { BufferGeometry, InstancedMesh, type Material, Matrix4, Mesh, type Object3D, Points, type ShaderMaterial, Texture } from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { HAS_DUNES } from '../../src/atmosphere/choices';
 import { atmosphereOf } from '../../src/render/atmosphere/looks';
 import { createSurfaceUniforms } from '../../src/render/atmosphere/surface';
 import { createSolidMaterial, createSolidUniforms } from '../../src/render/core/solidMaterial';
 import { type SharedLooks, World } from '../../src/render/world/World';
+import { createSurges } from '../../src/render/world/surges';
+import { wrap } from '../../src/sim/math';
 import { createRace } from '../../src/sim/race';
 import { buildTrack } from '../../src/sim/track/buildTrack';
 import { TRACKS } from '../../src/sim/track/catalog';
+import { placeOnRoad } from '../../src/sim/track/locate';
 import { TRACK_IDS } from '../../src/sim/track/types';
 import { WEATHERS } from '../../src/sim/weather';
 import { invasionsOf } from '../support/roadside';
@@ -91,6 +94,25 @@ it('draws each surge with the tide of the simulation and the clock of the race',
     const { array } = geometry.getAttribute('tide');
     const seen = new Set(Array.from({ length: array.length / 3 }, (_, i) => [...array.slice(i * 3, i * 3 + 3)].map((value) => value.toFixed(3)).join()));
     expect([...seen].sort()).toEqual([...new Set(tides.map((tide) => tide.map((value) => value.toFixed(3)).join()))].sort());
+  }
+});
+
+it.each(['estrada-do-cabo', 'malecon'] as const)('warns of every surge of %s with a sign on each side, a second before it', (id) => {
+  const { main, definition } = buildTrack(TRACKS[id]);
+  const looks = createLooks();
+  const { group } = createSurges(buildTrack(TRACKS[id]), looks.noise, looks.marks);
+  const matrix = new Matrix4();
+  const signs = group.children.flatMap((item) =>
+    item instanceof InstancedMesh && item.count > 1
+      ? Array.from({ length: item.count }, (_, index) => {
+          item.getMatrixAt(index, matrix);
+          return placeOnRoad(main, matrix.elements[12], matrix.elements[14], null);
+        })
+      : [],
+  );
+  for (const { from } of definition.patches) {
+    const before = signs.filter(({ distance }) => Math.abs(wrap(from - distance, main.length) - 38) < 4);
+    expect(before.map(({ lateral }) => Math.sign(lateral)).sort()).toEqual([-1, 1]);
   }
 });
 

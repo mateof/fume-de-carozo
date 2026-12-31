@@ -12,6 +12,7 @@ import { WEATHERS, type WeatherId } from '../../src/sim/weather';
 
 export const MOST_ON_ONE_TRACK = 0.06;
 export const MOST_OVER_THE_SEASON = 0.03;
+export const MOST_TRACKS_WON = 0.5;
 
 const LIMIT_TICKS = TICK_RATE * 240;
 
@@ -82,6 +83,12 @@ export function balanceOf(id: TrackId, seed: number): TrackBalance {
 export function spreadOver(tracks: VehicleShares[]): number {
   const means = VEHICLES.map((vehicle) => tracks.reduce((sum, shares) => sum + shares[vehicle], 0) / tracks.length);
   return Math.max(...means) - Math.min(...means);
+}
+
+export function mostWins(tracks: VehicleShares[]): { vehicle: VehicleId; wins: number } {
+  const winners = tracks.map((shares) => VEHICLES.reduce((best, vehicle) => (shares[vehicle] < shares[best] ? vehicle : best)));
+  const wins = VEHICLES.map((vehicle) => ({ vehicle, wins: winners.filter((winner) => winner === vehicle).length }));
+  return wins.reduce((most, each) => (each.wins > most.wins ? each : most));
 }
 
 export function spreadBetweenVehicles(track: Track, routes: Routes, skill: DriverSkill, seed: number): number {

@@ -7,6 +7,8 @@ import { placeInstances, type Spot } from '../core/instances';
 import { linearColor, PALETTE } from '../core/palette';
 import { bollard, crate, gantryFrame, graniteBlock, hangingBuoy, palletTruck, ramp, turboPaint } from './shapes/course';
 import { reversingTruck, tyreStack } from './shapes/estate';
+import { hangingPlatform } from './shapes/riverside';
+import { grapeWagon } from './shapes/terraces';
 
 const LIGHTS_PER_STEP = 4;
 const LIGHT_STEPS = 3;
@@ -17,6 +19,8 @@ const MOVERS: Record<MovingObstacle['kind'], () => BufferGeometry> = {
   buoy: hangingBuoy,
   forklift: palletTruck,
   truck: reversingTruck,
+  wagon: grapeWagon,
+  gondola: hangingPlatform,
 };
 
 interface FlyingCrate {

@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "name": "Fume de Carozo",
-  "description": "Carreras de coches nocturnas vistas desde arriba, junto a una ría gallega. Derrapa, carga el turbo y salta el muelle contra siete rivales.",
+  "description": "Carreras vistas desde arriba por Galicia y por medio mundo, a cualquier hora y con cualquier tiempo. Derrapa, carga el turbo y salta los atajos contra siete rivales.",
   "version": "0.1.0",
   "entry": "index.html",
   "cover": "cover.png",

@@ -4,7 +4,7 @@ export type Language = (typeof LANGUAGES)[number];
 export const LANGUAGE_NAMES: Record<Language, string> = { gl: 'Galego', es: 'Español', en: 'English' };
 
 const gl = {
-  tagline: 'Tres pistas, dúas vacas e moito fume.',
+  tagline: 'Seis pistas, dúas vacas e moito fume.',
   laps: 'voltas',
   race: 'Correr',
   controls: 'Controis',
@@ -184,7 +184,7 @@ export type MessageKey = keyof typeof gl;
 export type Messages = Record<MessageKey, string>;
 
 const es: Messages = {
-  tagline: 'Tres pistas, dos vacas y mucho humo.',
+  tagline: 'Seis pistas, dos vacas y mucho humo.',
   laps: 'vueltas',
   race: 'Correr',
   controls: 'Controles',
@@ -361,7 +361,7 @@ const es: Messages = {
 };
 
 const en: Messages = {
-  tagline: 'Three tracks, two cows and plenty of smoke.',
+  tagline: 'Six tracks, two cows and plenty of smoke.',
   laps: 'laps',
   race: 'Race',
   controls: 'Controls',

@@ -100,7 +100,7 @@ export class World {
       const slicks = createOilSlicks(track, noise);
       const smears = createLightSmears(lamps, noise);
       const weather = new WeatherMarks(track, landscape, noise, marks);
-      const surges = createSurges(track, noise);
+      const surges = createSurges(track, noise, marks);
       group.add(water.mesh, slicks.mesh, smears.group, weather.group, surges.group);
       const beam = plan.beam ? createLighthouseBeam() : null;
       if (beam && plan.beam) {

@@ -38,6 +38,7 @@ uniform float wet;
 uniform float snow;
 uniform float sand;
 uniform float vergeWidth;
+uniform float cobbles;
 
 float band(float value, float center, float halfSize, float blur) {
   return 1.0 - smoothstep(halfSize - blur, halfSize + blur, abs(value - center));
@@ -68,7 +69,14 @@ vec2 patchCell = vec2(floor(lateral / 3.7), floor(along / 13.0));
 float patched = step(0.83, fract(sin(dot(patchCell, vec2(41.3, 17.9))) * 951.13));
 vec2 patchSpot = abs(fract(vec2(lateral / 3.7, along / 13.0)) - 0.5);
 float patchEdge = 1.0 - smoothstep(0.4, 0.43, max(patchSpot.x, patchSpot.y));
-tarmac *= 1.0 - patched * patchEdge * 0.3;
+tarmac *= 1.0 - patched * patchEdge * 0.3 * (1.0 - cobbles);
+float course = floor(along * 1.15);
+vec2 sett = vec2(lateral * 1.5 + mod(course, 2.0) * 0.5, along * 1.15);
+vec2 settEdge = abs(fract(sett) - 0.5);
+float settTone = fract(sin(dot(vec2(floor(sett.x), course), vec2(12.98, 78.23))) * 437.58);
+float settSeam = smoothstep(0.34, 0.48, max(settEdge.x, settEdge.y));
+float settSharp = 1.0 - smoothstep(0.25, 0.7, fwidth(along * 1.15));
+tarmac *= mix(1.0, mix(0.9, (0.78 + 0.4 * settTone) * (1.0 - settSeam * 0.5), settSharp), cobbles);
 float worn = band(aside, halfWidth * 0.42, 1.3, 1.0) * 0.12;
 tarmac *= 1.0 - worn;
 
@@ -152,6 +160,7 @@ export function createRoadMaterial(options: RoadMaterialOptions): MeshLambertMat
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, surface, {
       vergeWidth: { value: verge },
+      cobbles: { value: look.cobbles ?? 0 },
       loopLength: { value: loopLength },
       noiseMap: { value: noise },
       portColor: { value: linearColor(PALETTE.port) },

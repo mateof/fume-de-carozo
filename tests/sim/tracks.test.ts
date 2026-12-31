@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { handlingOf } from '../../src/sim/handling';
-import { obstacleBody } from '../../src/sim/obstacles';
+import { wrap } from '../../src/sim/math';
+import { obstacleBody, sweepsAcross } from '../../src/sim/obstacles';
 import { handlingOn, isPatchActive, patchUnder, swellAt } from '../../src/sim/patches';
 import { bertoa } from '../../src/sim/track/bertoa';
 import { buildTrack } from '../../src/sim/track/buildTrack';
@@ -29,12 +30,32 @@ describe.each(TRACK_IDS)('the track %s', (id) => {
   });
 });
 
-const FAST_TRACKS: readonly TrackId[] = ['peirao-vello'];
+const SLOWEST_CORNER: Record<TrackId, number | 'fast'> = {
+  'peirao-vello': 'fast',
+  bertoa: 25,
+  'estrada-do-cabo': 25,
+  socalcos: 27,
+  riachuelo: 29,
+  malecon: 27,
+};
 
-it.each(TRACK_IDS.filter((id) => !FAST_TRACKS.includes(id)))('has corners slow enough for acceleration and handling to count on %s', (id) => {
+it.each(TRACK_IDS.filter((id) => SLOWEST_CORNER[id] !== 'fast'))('has corners slow enough for acceleration and handling to count on %s', (id) => {
   const { belowTop, slowest } = paceReport(buildTrack(TRACKS[id]));
   expect(belowTop).toBeGreaterThan(0.18);
-  expect(slowest).toBeLessThan(25);
+  expect(slowest).toBeLessThan(SLOWEST_CORNER[id] as number);
+});
+
+it.each(TRACK_IDS)('stops a car hit by whatever crosses %s without holding it for long', (id) => {
+  const track = buildTrack(TRACKS[id]);
+  for (const crossing of track.definition.obstacles.filter(sweepsAcross) as MovingObstacle[]) {
+    const race = startedRace(1, 3, {}, track);
+    const [car] = race.cars;
+    putCar(car, crossing.distance - 8, 0, 20, 0, track.main);
+    let hits = 0;
+    run(race, crossing.period * 1.5, () => input({ throttle: 1 }), (events) => (hits += events.filter(({ type }) => type === 'obstacle').length), track);
+    expect(wrap(car.place.distance - crossing.distance, track.main.length), `${crossing.distance}`).toBeGreaterThan(20);
+    expect(hits).toBeLessThan(12);
+  }
 });
 
 describe('inspectTrack', () => {
@@ -44,6 +65,7 @@ describe('inspectTrack', () => {
   const dirt = bertoa.patches[0];
   const [granite, bollard] = obstacles as [FixedObstacle, FixedObstacle];
   const buoy = obstacles.find(({ kind }) => kind === 'buoy') as MovingObstacle;
+  const wagon: MovingObstacle = { ...buoy, kind: 'wagon', fromLateral: -12, toLateral: 12, radius: 1.4 };
   const jump = ramps[2];
   const cut = (change: Partial<ShortcutDefinition>): Partial<TrackDefinition> => ({ shortcut: { ...shortcut, ...change } });
   const movedPoint = (index: number, change: Partial<RoadPoint>): RoadPoint[] =>
@@ -94,6 +116,9 @@ describe('inspectTrack', () => {
     ['a blocked road', { obstacles: [{ ...granite, lateral: 0, radius: 5 }] }, /no free lane/],
     ['two obstacles that block the road between them', { obstacles: facing }, /no free lane/],
     ['a moving obstacle that sweeps the whole road', { obstacles: [{ ...buoy, fromLateral: -6, toLateral: 6 }] }, /no free lane/],
+    ['something that crosses and rests on the road', { obstacles: [{ ...wagon, fromLateral: -4 }] }, /does not leave the road clear/],
+    ['something that crosses and goes too far', { obstacles: [{ ...wagon, toLateral: 30 }] }, /does not leave the road clear/],
+    ['something that crosses and fills the road', { obstacles: [{ ...wagon, fromLateral: -14, toLateral: 14, radius: 6 }] }, /too narrow for what crosses it/],
     ['a puddle that covers the road', { puddles: [{ ...puddles[0], lateral: 0, radius: 6 }] }, /no dry lane/],
     ['a puddle on a patch', { puddles: [{ ...puddles[1], distance: 70 }], patches: [wash] }, /puddle on a patch/],
     ['a puddle next to the oil', { puddles: [{ ...puddles[0], distance: oils[0].distance + 5 }] }, /too close/],

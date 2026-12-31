@@ -1,7 +1,7 @@
 import { handlingOf, type Handling } from '../handling';
 import { angleDelta, clamp, lerp } from '../math';
 import { driftTurnScale } from '../drift';
-import { tailOf } from '../obstacles';
+import { sweepsAcross, tailOf } from '../obstacles';
 import { covers } from '../patches';
 import { mainDistanceOf } from '../track/locate';
 import type { PatchKind, Road, RoadSample, Track } from '../track/types';
@@ -90,7 +90,7 @@ function keepClearOfHazards(track: Track, nodes: RouteNode[]): void {
   const { oils, obstacles } = track.definition;
   const hazards = [
     ...oils.map((oil) => ({ ...oil, reach: oil.radius + CAR.halfWidth })),
-    ...obstacles.map((item) => {
+    ...obstacles.filter((item) => !sweepsAcross(item)).map((item) => {
       const reach = item.radius + CAR.circleRadius + 0.5;
       if ('lateral' in item) return { ...item, reach };
       const lateral = (item.fromLateral + tailOf(item) + item.toLateral) / 2;

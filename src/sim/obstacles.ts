@@ -20,6 +20,10 @@ export function obstacleLateral(obstacle: ObstacleDefinition, time: number): num
   return lerp(obstacle.fromLateral, obstacle.toLateral, swing);
 }
 
+export function sweepsAcross(obstacle: ObstacleDefinition): boolean {
+  return obstacle.kind === 'wagon' || obstacle.kind === 'gondola';
+}
+
 export function tailOf(obstacle: ObstacleDefinition): number {
   if ('lateral' in obstacle) return 0;
   return (obstacle.tail ?? 0) * Math.sign(obstacle.fromLateral - obstacle.toLateral);

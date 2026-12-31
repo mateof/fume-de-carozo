@@ -6,13 +6,13 @@
 
 ## Galego
 
-Carreiras vistas desde arriba por tres pistas galegas, con doce vehículos, de noite ou de día e con calquera ceo. Con derrapes, turbo, saltos, aceite e un atallo que cruza a auga. Xógase no navegador, con teclado, mando ou pantalla táctil.
+Carreiras vistas desde arriba por seis pistas, de Galicia á Habana, con doce vehículos, de noite ou de día e con calquera ceo. Con derrapes, turbo, saltos, aceite e un atallo que cruza a auga. Xógase no navegador, con teclado, mando ou pantalla táctil.
 
 «A fume de carozo» é ir a toda velocidade.
 
 ### Como se xoga
 
-Tres voltas contra sete rivais, en tres pistas e tres dificultades.
+Tres voltas contra sete rivais, en seis pistas e tres dificultades.
 
 - **Derrapa** nas curvas: canto máis aguantas, máis pulo levas ao soltar. O fume pasa de branco a amarelo e a laranxa.
 - **O turbo** é a mazorca de abaixo. Énchese soa co tempo e moito máis rápido derrapando.
@@ -27,7 +27,10 @@ Doce vehículos, todos dispoñibles desde o principio: Lura, Centola, Tractor, T
 
 - **Peirao Vello**: un peirao de noite, con chuvia miúda e un atallo sobre a dársena.
 - **Polígono de Bértoa**: circuíto pechado entre naves, con ángulos rectos, unha rotonda, un camión que manobra marcha atrás e un treito de terra onde o tractor manda. O atallo salta desde un peirao de carga.
-- **Estrada do Cabo**: do porto ao faro polo borde do mar, ao solpor e con vento. As ondas mollan a calzada por treitos: a escuma avisa. O atallo salta unha furna.
+- **Estrada do Cabo**: do porto ao faro polo borde do mar, ao solpor e con vento. As ondas mollan a calzada por treitos: a escuma avisa, e antes hai sinais. O atallo salta unha furna.
+- **Socalcos do Sil**: horquillas entre viñas e muros de pedra, ao amencer e con néboa. A vagoneta das uvas cruza a estrada: a campá avisa. O atallo salta un barranco.
+- **Riachuelo**: lastros e casas de chapa de cores en Bos Aires, ao solpor. A plataforma da ponte transportadora cruza a rúa: a campá avisa. O atallo salta unha canle.
+- **Malecón**: arco longo xunto ao mar e volta polas rúas da Habana, de día. As ondas saltan o muro por treitos. O atallo pasa por uns soportais sen teito e salta un foso.
 
 O trazado inspírase en sitios reais, pero non os copia. A primeira vez que corres nunha pista, o xogo prepáraa nun momento.
 
@@ -106,13 +109,13 @@ A portada e a icona debúxaas o propio xogo: con `npm run dev`, abre `/tools/cov
 
 ## Español
 
-Carreras vistas desde arriba por tres pistas gallegas, con doce vehículos, de noche o de día y con cualquier cielo. Con derrapes, turbo, saltos, aceite y un atajo que cruza el agua. Se juega en el navegador, con teclado, mando o pantalla táctil.
+Carreras vistas desde arriba por seis pistas, de Galicia a La Habana, con doce vehículos, de noche o de día y con cualquier cielo. Con derrapes, turbo, saltos, aceite y un atajo que cruza el agua. Se juega en el navegador, con teclado, mando o pantalla táctil.
 
 «A fume de carozo» es ir a toda velocidad.
 
 ### Cómo se juega
 
-Tres vueltas contra siete rivales, en tres pistas y tres dificultades.
+Tres vueltas contra siete rivales, en seis pistas y tres dificultades.
 
 - **Derrapa** en las curvas: cuanto más aguantas, más impulso llevas al soltar. El humo pasa de blanco a amarillo y a naranja.
 - **El turbo** es la mazorca de abajo. Se llena sola con el tiempo y mucho más rápido derrapando.
@@ -127,7 +130,10 @@ Doce vehículos, todos disponibles desde el principio: Lura (calamar), Centola (
 
 - **Peirao Vello**: un muelle de noche, con lluvia fina y un atajo sobre la dársena.
 - **Polígono de Bértoa**: circuito cerrado entre naves, con ángulos rectos, una rotonda, un camión que maniobra marcha atrás y un tramo de tierra donde manda el tractor. El atajo salta desde un muelle de carga.
-- **Estrada do Cabo**: del puerto al faro por el borde del mar, al atardecer y con viento. Las olas mojan la calzada por tramos: la espuma avisa. El atajo salta una furna.
+- **Estrada do Cabo**: del puerto al faro por el borde del mar, al atardecer y con viento. Las olas mojan la calzada por tramos: la espuma avisa, y antes hay señales. El atajo salta una furna.
+- **Socalcos do Sil**: horquillas entre viñas y muros de piedra, al amanecer y con niebla. La vagoneta de las uvas cruza la carretera: la campana avisa. El atajo salta un barranco.
+- **Riachuelo**: adoquines y casas de chapa de colores en Buenos Aires, al atardecer. La plataforma del puente transportador cruza la calle: la campana avisa. El atajo salta un canal.
+- **Malecón**: arco largo junto al mar y vuelta por las calles de La Habana, de día. Las olas saltan el muro por tramos. El atajo pasa por unos soportales sin techo y salta un foso.
 
 El trazado se inspira en sitios reales, pero no los copia. La primera vez que corres en una pista, el juego la prepara en un momento.
 
@@ -206,13 +212,13 @@ La portada y el icono los dibuja el propio juego: con `npm run dev`, abre `/tool
 
 ## English
 
-Top-down racing on three Galician tracks, with twelve vehicles, by night or day and under any sky. With drifts, turbo, jumps, oil and a shortcut across the water. It runs in the browser with keyboard, gamepad or touch.
+Top-down racing on six tracks, from Galicia to Havana, with twelve vehicles, by night or day and under any sky. With drifts, turbo, jumps, oil and a shortcut across the water. It runs in the browser with keyboard, gamepad or touch.
 
 "A fume de carozo" is Galician for going flat out.
 
 ### How to play
 
-Three laps against seven rivals, on three tracks and at three difficulty levels.
+Three laps against seven rivals, on six tracks and at three difficulty levels.
 
 - **Drift** through corners: the longer you hold it, the bigger the push when you let go. The smoke turns from white to yellow to orange.
 - **Turbo** is the corn cob at the bottom. It refills over time, and much faster while drifting.
@@ -227,7 +233,10 @@ Twelve vehicles, all available from the start: Lura (squid), Centola (spider cra
 
 - **Peirao Vello**: a pier at night, in the drizzle, with a shortcut over the dock.
 - **Polígono de Bértoa**: a closed circuit between warehouses, with square corners, a roundabout, a truck backing into the road and a stretch of dirt where the tractor rules. The shortcut jumps off a loading dock.
-- **Estrada do Cabo**: from the harbour to the lighthouse along the edge of the sea, at sunset and in the wind. Waves wet stretches of the road: the foam gives warning. The shortcut jumps over a sea cave.
+- **Estrada do Cabo**: from the harbour to the lighthouse along the edge of the sea, at sunset and in the wind. Waves wet stretches of the road: the foam gives warning, and there are signs before them. The shortcut jumps over a sea cave.
+- **Socalcos do Sil**: hairpins between vineyards and stone walls, at dawn and in the fog. The grape wagon crosses the road: its bell gives warning. The shortcut jumps over a ravine.
+- **Riachuelo**: cobbles and colourful tin houses in Buenos Aires, at sunset. The platform of the transporter bridge crosses the street: its bell gives warning. The shortcut jumps over a canal.
+- **Malecón**: a long arc along the sea and back through the streets of Havana, by day. Waves jump the wall in places. The shortcut runs through a roofless arcade and jumps over a moat.
 
 The layouts are inspired by real places, not copied from them. The first time you race on a track, the game takes a moment to get it ready.
 

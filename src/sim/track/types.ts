@@ -16,7 +16,7 @@ export interface RampDefinition {
   width: number;
 }
 
-export const TRACK_IDS = ['peirao-vello', 'bertoa', 'estrada-do-cabo'] as const;
+export const TRACK_IDS = ['peirao-vello', 'bertoa', 'estrada-do-cabo', 'socalcos', 'riachuelo', 'malecon'] as const;
 
 export type TrackId = (typeof TRACK_IDS)[number];
 
@@ -64,7 +64,7 @@ export interface FixedObstacle {
 }
 
 export interface MovingObstacle {
-  kind: 'forklift' | 'buoy' | 'truck';
+  kind: 'forklift' | 'buoy' | 'truck' | 'wagon' | 'gondola';
   road: RoadName;
   distance: number;
   fromLateral: number;

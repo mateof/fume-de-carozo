@@ -35,6 +35,28 @@ export function puddleSign(): BufferGeometry {
   return builder.build();
 }
 
+function addWave(builder: ShapeBuilder, width: number, radius: number, place: (across: number, rise: number) => Vector3): void {
+  const crests = Math.max(3, Math.round(width / (radius * 14)));
+  const at = (step: number): Vector3 => place((step / (crests * 2) - 0.5) * width, step % 2 === 0 ? -radius * 2.4 : radius * 2.4);
+  for (let step = 0; step < crests * 2; step++) builder.rod(at(step), at(step + 1), radius, 5, PALETTE.foam, 1.6);
+}
+
+export function surgeSign(): BufferGeometry {
+  const builder = new ShapeBuilder();
+  builder.box([0.2, 3.6, 0.2], PALETTE.granite, { at: [0.16, 1.4, 0] });
+  builder.box([0.14, 3.1, 3.3], PALETTE.maize, { at: [0.05, 3.9, 0], glow: 1.4 });
+  builder.box([0.2, 2.7, 2.9], PALETTE.ink, { at: [0, 3.9, 0] });
+  for (const y of [3.25, 3.95, 4.65]) addWave(builder, 2.4, 0.13, (across, rise) => new Vector3(-0.14, y + rise, across));
+  return builder.build();
+}
+
+export function surgePaint(width: number): BufferGeometry {
+  const builder = new ShapeBuilder();
+  builder.box([3.2, 0.05, width], PALETTE.ink, { at: [0, 0.05, 0] });
+  for (const x of [-0.8, 0.8]) addWave(builder, width - 0.5, 0.16, (across, rise) => new Vector3(x + rise, 0.1, across));
+  return builder.build();
+}
+
 export function windsockPole(): BufferGeometry {
   return new ShapeBuilder()
     .cylinder(0.1, 0.16, 5.6, 6, PALETTE.graniteDark, { at: [0, 2.6, 0] })
