@@ -20,6 +20,7 @@ export interface ResultsView {
 
 export interface ResultsActions {
   again(): void;
+  changeTrack(): void;
   menu(): void;
 }
 
@@ -29,7 +30,9 @@ export class ResultsScreen {
   private readonly record = element('p', { class: 'record' });
   private readonly table = element('table');
   private readonly againText = element('span');
+  private readonly changeText = element('span');
   private readonly menuText = element('span');
+  readonly change: HTMLButtonElement;
   private readonly unrecorded = element('p', { class: 'unrecorded' });
   private shown = '';
 
@@ -37,6 +40,7 @@ export class ResultsScreen {
     public entrants: readonly Entrant[],
     actions: ResultsActions,
   ) {
+    this.change = button('secondary', () => actions.changeTrack(), this.changeText);
     this.root = element(
       'section',
       { class: 'screen sheet results', hidden: true },
@@ -51,6 +55,7 @@ export class ResultsScreen {
           'div',
           { class: 'sheet-actions results-actions' },
           button('primary', () => actions.again(), this.againText),
+          this.change,
           button('secondary', () => actions.menu(), this.menuText),
         ),
       ),
@@ -71,6 +76,7 @@ export class ResultsScreen {
     this.unrecorded.hidden = view.countsForRecords;
     setText(this.unrecorded, messages.unrecorded);
     setText(this.againText, messages.again);
+    setText(this.changeText, messages.changeTrack);
     setText(this.menuText, messages.menu);
     this.table.replaceChildren(this.head(messages), this.body(messages, view));
   }

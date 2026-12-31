@@ -1,8 +1,10 @@
 import { handlingOf, type Handling } from '../handling';
 import { angleDelta, clamp, lerp } from '../math';
 import { driftTurnScale } from '../drift';
+import { sweepsAcross, tailOf } from '../obstacles';
+import { covers } from '../patches';
 import { mainDistanceOf } from '../track/locate';
-import type { Road, RoadSample, Track } from '../track/types';
+import type { PatchKind, Road, RoadSample, Track } from '../track/types';
 import { CAR, DRIFT, ENGINE } from '../tuning';
 import type { RoadName } from '../types';
 import { yawLimit } from '../vehicle';
@@ -18,6 +20,7 @@ export interface RoutePoint {
   lateral: number;
   halfWidth: number;
   curvature: number;
+  patch: PatchKind | null;
 }
 
 export interface LinePoint extends RoutePoint {
@@ -87,10 +90,10 @@ function keepClearOfHazards(track: Track, nodes: RouteNode[]): void {
   const { oils, obstacles } = track.definition;
   const hazards = [
     ...oils.map((oil) => ({ ...oil, reach: oil.radius + CAR.halfWidth })),
-    ...obstacles.map((item) => {
+    ...obstacles.filter((item) => !sweepsAcross(item)).map((item) => {
       const reach = item.radius + CAR.circleRadius + 0.5;
       if ('lateral' in item) return { ...item, reach };
-      const lateral = (item.fromLateral + item.toLateral) / 2;
+      const lateral = (item.fromLateral + tailOf(item) + item.toLateral) / 2;
       return { ...item, lateral, reach: reach + Math.abs(item.toLateral - lateral) };
     }),
   ];
@@ -146,7 +149,8 @@ export function cornerSpeed(curvature: number, handling: Handling): number {
   return speed;
 }
 
-function toRoute(nodes: RouteNode[], spacing: number): Route {
+function toRoute(track: Track, nodes: RouteNode[], spacing: number): Route {
+  const lasting = track.definition.patches.filter(({ tide }) => !tide);
   const count = nodes.length;
   const at = (index: number): RouteNode => nodes[(index + count) % count];
   const headings = nodes.map((_, i) =>
@@ -158,6 +162,7 @@ function toRoute(nodes: RouteNode[], spacing: number): Route {
     const span = Math.hypot(nodeX(after) - nodeX(before), nodeZ(after) - nodeZ(before));
     const turn = angleDelta(headings[(i - CURVE_SPAN + count) % count], headings[(i + CURVE_SPAN) % count]);
     const curvature = turn / Math.max(span, 1);
+    const place = { road: node.road, distance: node.roadDistance, lateral: node.offset };
     return {
       road: node.road,
       roadDistance: node.roadDistance,
@@ -169,6 +174,7 @@ function toRoute(nodes: RouteNode[], spacing: number): Route {
       lateral: node.offset,
       halfWidth: node.sample.halfWidth,
       curvature,
+      patch: lasting.find((patch) => covers(patch, place))?.kind ?? null,
     };
   });
   return { points, spacing };
@@ -176,11 +182,12 @@ function toRoute(nodes: RouteNode[], spacing: number): Route {
 
 function paceRoute({ points: shape, spacing }: Route, handling: Handling): DrivingLine {
   const count = shape.length;
-  const braking = BRAKING * (handling.brake / ENGINE.brake);
-  const points = shape.map((point) => ({ ...point, speed: cornerSpeed(point.curvature, handling) }));
+  const feltAt = ({ patch }: RoutePoint): Handling => (patch && handling.patches?.[patch]) || handling;
+  const points = shape.map((point) => ({ ...point, speed: cornerSpeed(point.curvature, feltAt(point)) }));
   for (let i = count * 2 - 1; i >= 0; i--) {
     const point = points[i % count];
     const next = points[(i + 1) % count];
+    const braking = BRAKING * (feltAt(point).brake / ENGINE.brake);
     point.speed = Math.min(point.speed, Math.sqrt(next.speed ** 2 + 2 * braking * spacing));
   }
   return { points, spacing };
@@ -199,7 +206,7 @@ export function buildRoutes(track: Track): Routes {
     keepClearOfHazards(track, nodes);
     straighten(nodes);
   }
-  return { main: toRoute(mainNodes, main.spacing), shortcut: toRoute(shortcutNodes, main.spacing) };
+  return { main: toRoute(track, mainNodes, main.spacing), shortcut: toRoute(track, shortcutNodes, main.spacing) };
 }
 
 export function paceRoutes(routes: Routes, handling: Handling): DrivingLines {

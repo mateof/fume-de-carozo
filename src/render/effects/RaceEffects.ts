@@ -1,6 +1,9 @@
 import { Color, Group, type Texture } from 'three';
 import { driftLevel } from '../../sim/drift';
 import { clamp } from '../../sim/math';
+import { patchUnder } from '../../sim/patches';
+import type { Track } from '../../sim/track/types';
+import { DT } from '../../sim/tuning';
 import type { RaceState, SimEvent } from '../../sim/types';
 import type { Atmosphere } from '../atmosphere/looks';
 import type { CarFleet, CarVisual } from '../cars/CarFleet';
@@ -17,6 +20,7 @@ const SPARK_BY_LEVEL = [linearColor(PALETTE.foam, 1.2), linearColor(PALETTE.maiz
 const WATER = linearColor(0xbfe6e4, 0.8);
 const SCRAPE = linearColor(0xffb060, 4);
 const DUST = linearColor(0x8c9a86, 0.5);
+const SOIL = linearColor(0xb07a4a, 0.75);
 const FLAME = linearColor(PALETTE.maize, 3.4);
 const FLAME_HOT = linearColor(PALETTE.ember, 3.6);
 const TAIL_TRAIL = linearColor(PALETTE.port, 0.9);
@@ -82,12 +86,12 @@ export class RaceEffects {
     return whole;
   }
 
-  update(fleet: CarFleet, state: RaceState, dt: number, pixelScale: number): void {
+  update(track: Track, fleet: CarFleet, state: RaceState, dt: number, pixelScale: number): void {
     this.trailClock += dt;
     const addLinks = this.trailClock > 1 / 60;
     if (addLinks) this.trailClock %= 1 / 60;
     for (let index = 0; index < this.cars; index++) {
-      this.followCar(index, fleet, state, dt);
+      this.followCar(track, index, fleet, state, dt);
       if (addLinks) this.extendTrails(index, fleet, state);
     }
     this.trails.update((trail) => this.trailColors[Math.floor(trail / 2)]);
@@ -96,7 +100,7 @@ export class RaceEffects {
     this.sparks.update(dt, pixelScale);
   }
 
-  private followCar(index: number, fleet: CarFleet, state: RaceState, dt: number): void {
+  private followCar(track: Track, index: number, fleet: CarFleet, state: RaceState, dt: number): void {
     const car = state.cars[index];
     const visual = fleet.visuals[index];
     const { smoke, exhaust } = fleet.anchors[index];
@@ -107,10 +111,13 @@ export class RaceEffects {
     const drifting = car.drift.direction !== 0;
     const level = driftLevel(car.drift.charge);
     const skidding = car.airborne ? 0 : clamp((lateral - 3) / 12, 0, 1) * 0.72;
+    const paved = car.airborne || car.onVerge ? undefined : patchUnder(track, car.place, state.tick * DT)?.kind;
+    const soft = car.onVerge || paved === 'dirt' || paved === 'sand';
+    const loose = paved === 'dirt' ? SOIL : this.loose;
     const launching = !car.airborne && speed > 0.5 && speed < 13 && state.phase === 'racing' ? 0.5 : 0;
     for (const side of [0, 1]) {
       const { x, z } = worldPoint(visual, smoke[side]);
-      const strength = car.onVerge ? 0 : Math.max(skidding, launching, car.oilTime > 0 ? 0.3 : 0);
+      const strength = soft || paved === 'wash' ? 0 : Math.max(skidding, launching, car.oilTime > 0 ? 0.3 : 0);
       this.skids.trace(index * 2 + side, x, visual.ground, z, strength);
     }
     if (car.holdTime > 0 || car.sinkTime > 0) return;
@@ -130,13 +137,13 @@ export class RaceEffects {
         life: 0.75 + Math.random() * 0.55,
         size: 1,
         growth: 4.6,
-        color: car.onVerge ? this.loose : SMOKE_BY_LEVEL[drifting ? level : 0],
+        color: soft ? loose : SMOKE_BY_LEVEL[drifting ? level : 0],
         alpha: 0.42,
         drag: 1.6,
       });
     }
     const wet = speed > 20 ? clamp((speed - 20) / 30, 0, 1) * 26 : 0;
-    for (let i = this.due(index * SPAWNERS + 1, car.onVerge ? wet * 1.6 : wet * this.sprayShare, dt); i > 0; i--) {
+    for (let i = this.due(index * SPAWNERS + 1, soft || paved === 'wash' ? wet * 1.6 : wet * this.sprayShare, dt); i > 0; i--) {
       this.puffs.spawn({
         x: visual.x - cos * 2 + random(0.9),
         y: visual.y + 0.25,
@@ -147,7 +154,7 @@ export class RaceEffects {
         life: 0.42,
         size: 0.5,
         growth: 2,
-        color: car.onVerge ? this.loose : this.spray,
+        color: soft ? loose : paved === 'wash' ? WATER : this.spray,
         alpha: 0.2,
         gravity: 3,
       });

@@ -1,5 +1,6 @@
 import { Color, Mesh, PlaneGeometry, ShaderMaterial, type Texture, UniformsLib, UniformsUtils, Vector3 } from 'three';
 import { linearColor, PALETTE } from '../core/palette';
+import type { WaterArea } from './worldPlan';
 
 export const WATER_LEVEL = 0;
 
@@ -45,7 +46,7 @@ void main() {
   #include <fog_fragment>
 }`;
 
-export function createWater(noise: Texture): { mesh: Mesh; material: ShaderMaterial } {
+export function createWater(noise: Texture, { x, z, width, depth }: WaterArea): { mesh: Mesh; material: ShaderMaterial } {
   const material = new ShaderMaterial({
     vertexShader: VERTEX,
     fragmentShader: FRAGMENT,
@@ -64,7 +65,7 @@ export function createWater(noise: Texture): { mesh: Mesh; material: ShaderMater
     ]),
   });
   material.uniforms.noiseMap.value = noise;
-  const mesh = new Mesh(new PlaneGeometry(1500, 1300).rotateX(-Math.PI / 2), material);
-  mesh.position.set(-30, WATER_LEVEL, -40);
+  const mesh = new Mesh(new PlaneGeometry(width, depth).rotateX(-Math.PI / 2), material);
+  mesh.position.set(x + width / 2, WATER_LEVEL, z + depth / 2);
   return { mesh, material };
 }

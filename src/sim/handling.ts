@@ -1,4 +1,5 @@
-import { ENGINE, GRIP, PUDDLE, TURBO } from './tuning';
+import { PATCH_KINDS, type PatchKind } from './track/types';
+import { ENGINE, GRIP, PATCHES, PUDDLE, TURBO } from './tuning';
 import { VEHICLE_SPECS, type VehicleId, type VehicleSpec } from './vehicles';
 import { WEATHER_SPECS, type WeatherId, type WeatherSpec } from './weather';
 
@@ -21,13 +22,37 @@ export interface Handling {
   sight: number;
   waterDrag: number;
   soaked: Handling | null;
+  patches: Record<PatchKind, Handling> | null;
 }
 
 function withHold(factor: number, hold: number): number {
   return factor < 1 ? 1 - (1 - factor) / hold : factor;
 }
 
-function resolve(vehicle: VehicleSpec, weather: WeatherSpec): Handling {
+function holdOn(kind: PatchKind, vehicle: VehicleSpec): number {
+  const { hold } = PATCHES[kind];
+  if (hold === null) return 1;
+  return hold === 'offroad' ? vehicle.offroad ** 2 : vehicle[hold];
+}
+
+function crossing(kind: PatchKind, vehicle: VehicleSpec, dry: Handling): Handling {
+  const patch = PATCHES[kind];
+  const hold = holdOn(kind, vehicle);
+  const topSpeed = withHold(patch.topSpeed, hold);
+  const turn = withHold(patch.turn, hold);
+  return {
+    ...dry,
+    topSpeed: dry.topSpeed * topSpeed,
+    turboTopSpeed: dry.turboTopSpeed * topSpeed,
+    acceleration: dry.acceleration * withHold(patch.traction, hold),
+    brake: dry.brake * withHold(patch.brake, hold),
+    turn: dry.turn * turn,
+    driftTurn: dry.driftTurn * turn,
+    roadGrip: dry.roadGrip * withHold(patch.grip, hold),
+  };
+}
+
+function resolveSurface(vehicle: VehicleSpec, weather: WeatherSpec): Handling {
   const hold = weather.hold ? vehicle[weather.hold] : 1;
   const turn = withHold(weather.turn, hold);
   const grip = withHold(weather.grip, hold);
@@ -51,6 +76,7 @@ function resolve(vehicle: VehicleSpec, weather: WeatherSpec): Handling {
     sight: weather.sight,
     waterDrag: 0,
     soaked: null,
+    patches: null,
   };
   if (!weather.puddles) return dry;
   const puddleTurn = withHold(PUDDLE.turn, vehicle.wetHold);
@@ -63,6 +89,12 @@ function resolve(vehicle: VehicleSpec, weather: WeatherSpec): Handling {
       waterDrag: PUDDLE.drag / vehicle.wetHold,
     },
   };
+}
+
+function resolve(vehicle: VehicleSpec, weather: WeatherSpec): Handling {
+  const surface = resolveSurface(vehicle, weather);
+  const patches = Object.fromEntries(PATCH_KINDS.map((kind) => [kind, crossing(kind, vehicle, surface)]));
+  return { ...surface, patches: patches as Record<PatchKind, Handling> };
 }
 
 const resolved = new Map<string, Handling>();

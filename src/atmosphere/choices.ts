@@ -17,6 +17,20 @@ export interface Conditions {
 
 export const USUAL_CONDITIONS: Record<TrackId, Conditions> = {
   'peirao-vello': { hour: 'night', weather: 'drizzle' },
+  bertoa: { hour: 'night', weather: 'clear' },
+  'estrada-do-cabo': { hour: 'dusk', weather: 'wind' },
+  socalcos: { hour: 'dawn', weather: 'fog' },
+  riachuelo: { hour: 'dusk', weather: 'clear' },
+  malecon: { hour: 'day', weather: 'clear' },
+};
+
+export const HAS_DUNES: Record<TrackId, boolean> = {
+  'peirao-vello': true,
+  bertoa: false,
+  'estrada-do-cabo': false,
+  socalcos: false,
+  riachuelo: false,
+  malecon: false,
 };
 
 export function isUsual(usual: Conditions, hour: HourChoice, sky: SkyChoice): boolean {

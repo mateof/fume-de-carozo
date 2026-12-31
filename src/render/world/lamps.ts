@@ -2,8 +2,8 @@ import { Color } from 'three';
 import { smoothstep, wrap } from '../../sim/math';
 import { pointAt } from '../../sim/track/locate';
 import type { Track } from '../../sim/track/types';
-import { PALETTE } from '../core/palette';
 import type { Landscape } from './landscape';
+import type { LampLook } from './worldPlan';
 
 export interface Lamp {
   x: number;
@@ -17,13 +17,12 @@ export interface Lamp {
   reach: number;
 }
 
-const LAMP_EVERY = 31;
 const ARM = 3.2;
 
-export function placeLamps(track: Track, landscape: Landscape): Lamp[] {
+export function placeLamps(track: Track, landscape: Landscape, look: LampLook): Lamp[] {
   const { main, definition } = track;
   const lamps: Lamp[] = [];
-  const count = Math.floor(main.length / LAMP_EVERY);
+  const count = Math.floor(main.length / look.every);
   for (let i = 0; i < count; i++) {
     const distance = 12 + (i * main.length) / count;
     const side = i % 2 === 0 ? 1 : -1;
@@ -43,7 +42,7 @@ export function placeLamps(track: Track, landscape: Landscape): Lamp[] {
       lightZ: light.z,
       turn: Math.atan2(-(light.z - spot.z), light.x - spot.x),
       height: 8.2,
-      color: new Color(PALETTE.sodium).lerp(new Color(0xbfe9e0), wild * 0.75),
+      color: new Color(look.built).lerp(new Color(look.wild), wild * look.wildShare),
       reach: 20,
     });
   }

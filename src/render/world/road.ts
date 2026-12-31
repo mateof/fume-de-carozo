@@ -1,7 +1,8 @@
 import { BufferGeometry, Color, Float32BufferAttribute, Mesh, type Material } from 'three';
+import { covers } from '../../sim/patches';
 import { isOverWater } from '../../sim/track/ground';
 import { placeOnRoad } from '../../sim/track/locate';
-import type { Road, Track } from '../../sim/track/types';
+import type { PatchKind, Road, Track } from '../../sim/track/types';
 import type { Landscape } from './landscape';
 import { type Lamp, lampLightAt } from './lamps';
 
@@ -9,6 +10,7 @@ const COLUMNS = 12;
 const SKIRT_DEPTH = 4.5;
 const SHORTCUT_LIFT = 0.03;
 const BRANCH_ALONG = 200;
+const PAVEMENTS: readonly PatchKind[] = ['dirt', 'sand', 'ice', 'wood'];
 
 function columnLaterals(halfWidth: number, verge: number): number[] {
   const edge = halfWidth + verge;
@@ -19,6 +21,12 @@ function columnLaterals(halfWidth: number, verge: number): number[] {
 function visibleOnBranch(track: Track, x: number, z: number): number {
   const place = placeOnRoad(track.main, x, z, null);
   return Math.abs(place.lateral) - track.main.samples[place.index].halfWidth;
+}
+
+function pavementAt(track: Track, road: Road, distance: number, lateral: number): number[] {
+  const spot = { road: road.name, distance, lateral };
+  const patch = track.definition.patches.find((item) => covers(item, spot));
+  return PAVEMENTS.map((kind) => (patch?.kind === kind ? 1 : 0));
 }
 
 export function createRoadMesh(
@@ -32,6 +40,7 @@ export function createRoadMesh(
   const normals: number[] = [];
   const lanes: number[] = [];
   const glows: number[] = [];
+  const pavements: number[] = [];
   const indices: number[] = [];
   const light = new Color();
   const { samples, spacing, closed } = road;
@@ -53,6 +62,7 @@ export function createRoadMesh(
       lampLightAt(lamps, x, z, light);
       const visible = branch ? visibleOnBranch(track, x, z) : 1;
       glows.push(light.r, light.g, light.b, visible);
+      pavements.push(...pavementAt(track, road, ring * spacing, lateral));
     });
   }
 
@@ -67,6 +77,7 @@ export function createRoadMesh(
   geometry.setAttribute('normal', new Float32BufferAttribute(normals, 3));
   geometry.setAttribute('lane', new Float32BufferAttribute(lanes, 4));
   geometry.setAttribute('lampGlow', new Float32BufferAttribute(glows, 4));
+  geometry.setAttribute('pavement', new Float32BufferAttribute(pavements, 4));
   geometry.setIndex(indices);
   const mesh = new Mesh(geometry, material);
   mesh.receiveShadow = true;

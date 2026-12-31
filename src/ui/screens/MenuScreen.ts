@@ -16,6 +16,7 @@ export interface MenuPictures {
 }
 
 export interface MenuView {
+  track: string;
   conditions: string;
   vehicle: string;
   vehicleKind: string;
@@ -84,7 +85,7 @@ export class MenuScreen {
 
   update(messages: Messages, view: MenuView): void {
     setText(this.tagline, messages.tagline);
-    setText(this.courseName, messages.trackName);
+    setText(this.courseName, view.track);
     setText(this.courseNote, view.conditions);
     setText(this.vehicleName, view.vehicle);
     setText(this.vehicleNote, view.vehicleKind ? `${messages.garage} · ${view.vehicleKind}` : messages.garage);

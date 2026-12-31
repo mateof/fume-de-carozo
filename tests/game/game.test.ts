@@ -9,11 +9,14 @@ import { PLAYER_SLOT } from '../../src/sim/ai/field';
 import { handlingOf } from '../../src/sim/handling';
 import { recommendedTurbo } from '../../src/sim/shortcut';
 import { buildTrack } from '../../src/sim/track/buildTrack';
+import { TRACKS } from '../../src/sim/track/catalog';
 import { peiraoVello } from '../../src/sim/track/peiraoVello';
+import type { Track } from '../../src/sim/track/types';
 import { parseProfile, ProfileStore } from '../../src/storage/profile';
 import { Hud } from '../../src/ui/Hud';
 import type { Minimap } from '../../src/ui/Minimap';
 import { Stage } from '../../src/ui/Stage';
+import { createTrackMap } from '../../src/ui/trackMap';
 import { FakeAudioContext, installFakeAudio } from '../support/fakeAudio';
 import { DECK_ID, type FakePad, fakePad, rawDeck } from '../support/fakePads';
 import { FakeElement, type FakePage, installFakePage, send } from '../support/fakeDom';
@@ -25,6 +28,10 @@ const graphics = vi.hoisted(() => ({
   hour: '',
   quality: '',
   portraits: [] as string[],
+  broken: false,
+  released: 0,
+  slow: false,
+  brokenLate: false,
 }));
 
 vi.mock('../../src/render/RaceView', () => ({
@@ -32,11 +39,26 @@ vi.mock('../../src/render/RaceView', () => ({
     rig = { settings: {}, viewBearing: 0, cut() {}, jolt() {}, cruise() {}, followCar() {} };
     fleet = { visuals: [] };
     showroom = { show() {}, update() {} };
-    constructor(_: unknown, __: unknown, entrants: Entrant[]) {
+    trackId: string;
+    constructor(_: unknown, track: Track, entrants: Entrant[]) {
+      this.trackId = track.definition.id;
       this.changeEntrants(entrants);
     }
     changeEntrants(entrants: Entrant[]) {
       graphics.entrants = entrants;
+    }
+    *prepareTrack(track: Track) {
+      let finished = false;
+      try {
+        yield 0.5;
+        if (graphics.broken) throw new Error('no memory');
+        while (graphics.slow) yield 0.5;
+        this.trackId = track.definition.id;
+        if (graphics.brokenLate) throw new Error('no memory at the last moment');
+        finished = true;
+      } finally {
+        if (!finished) graphics.released += 1;
+      }
     }
     setHour(hour: string) {
       graphics.hour = hour;
@@ -94,7 +116,7 @@ function play(seconds: number): void {
 
 describe('Game', () => {
   beforeEach(() => {
-    graphics.lost = false;
+    Object.assign(graphics, { lost: false, broken: false, released: 0, slow: false, brokenLate: false });
     page = installFakePage();
     installFakeAudio();
     Object.assign(page.window, { requestAnimationFrame: (callback: typeof nextFrame) => (nextFrame = callback) });
@@ -672,7 +694,7 @@ describe('Game', () => {
     expect(shownScreen('course')?.textContent).toContain('This race does not count for best times.');
     press('Back');
     crossTheLine();
-    expect(store.profile.records.easy.race).toBeNull();
+    expect(store.profile.records['peirao-vello'].easy.race).toBeNull();
     expect(shownScreen('results')?.textContent).toContain('No best times');
     play(2);
     press('Menu');
@@ -681,16 +703,16 @@ describe('Game', () => {
     chooseOption('sky', 'drizzle');
     press('Back');
     crossTheLine();
-    expect(store.profile.records.easy).toMatchObject({ race: expect.any(Number), raceVehicle: 'lura' });
+    expect(store.profile.records['peirao-vello'].easy).toMatchObject({ race: expect.any(Number), raceVehicle: 'lura' });
   });
 
-  it('gives the focus to the chosen vehicle and gives it back to the garage button', () => {
+  it('gives the focus to the chosen vehicle or track and gives it back to the button that opened them', () => {
     const opener = pressStarting('Lura');
     expect(page.document.activeElement?.attributes.get('value')).toBe('lura');
     send(page.window, 'keydown', { code: 'Escape', key: 'Escape' });
     expect(page.document.activeElement).toBe(opener);
     const course = pressStarting('Peirao Vello');
-    expect(page.document.activeElement?.textContent).toBe('Race');
+    expect(page.document.activeElement?.attributes.get('value')).toBe('peirao-vello');
     press('Back');
     expect(page.document.activeElement).toBe(course);
   });
@@ -720,5 +742,117 @@ describe('Game', () => {
     press('Another name');
     expect(store.profile.garage.driver.name).toBe(name.value);
     expect(name.value).not.toBe('Xoel');
+  });
+
+  const trackRaced = (): string => sessionOf().state.conditions.track;
+
+  function chooseBertoa(): void {
+    pressStarting('Peirao Vello');
+    chooseOption('track', 'bertoa');
+  }
+
+  it('shows the chosen track at once, with its own conditions and best times', () => {
+    store.addResult('bertoa', 'easy', 101.5, 33, 'tractor');
+    chooseBertoa();
+    const shown = shownScreen('course')?.textContent;
+    expect(shown).toContain('Polígono de Bértoa');
+    expect(shown).toContain('Night, clear');
+    expect(shown).toContain('1:41.50');
+    expect(store.profile.settings.track).toBe('bertoa');
+    expect(trackRaced()).toBe('peirao-vello');
+  });
+
+  it('prepares only the track that is going to be raced, and races on it', () => {
+    chooseBertoa();
+    press('Race');
+    expect(overlay.dataset.mode).toBe('loading');
+    play(0.2);
+    expect(overlay.dataset.mode).toBe('race');
+    expect(trackRaced()).toBe('bertoa');
+    send(page.window, 'keydown', { code: 'Escape', key: 'Escape' });
+    press('Start again');
+    expect(overlay.dataset.mode).toBe('race');
+    expect(trackRaced()).toBe('bertoa');
+  });
+
+  it('says that it is preparing the track only when it takes a while', () => {
+    const bar = () => shownScreen('loading')?.textContent ?? '';
+    graphics.slow = true;
+    chooseBertoa();
+    press('Race');
+    play(0.05);
+    expect(bar()).not.toContain('Getting the track ready');
+    play(0.4);
+    expect(bar()).toContain('Getting the track ready');
+    send(page.window, 'keydown', { code: 'Escape', key: 'Escape' });
+    expect(overlay.dataset.mode).toBe('menu');
+    expect(graphics.released).toBe(1);
+    expect(trackRaced()).toBe('peirao-vello');
+  });
+
+  it('offers to try again or go to the menu when a track cannot be prepared', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    graphics.broken = true;
+    chooseBertoa();
+    press('Race');
+    play(0.1);
+    expect(shownScreen('loading')?.textContent).toContain('The track could not be loaded');
+    expect(page.document.activeElement?.textContent).toBe('Try again');
+    press('Menu');
+    expect(overlay.dataset.mode).toBe('menu');
+    expect(trackRaced()).toBe('peirao-vello');
+    press('Race');
+    play(0.1);
+    graphics.broken = false;
+    press('Try again');
+    play(0.1);
+    expect(overlay.dataset.mode).toBe('race');
+    expect(trackRaced()).toBe('bertoa');
+  });
+
+  it('races when it is asked to try again after failing with the new track already in place', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    graphics.brokenLate = true;
+    chooseBertoa();
+    press('Race');
+    play(0.1);
+    expect(shownScreen('loading')?.textContent).toContain('The track could not be loaded');
+    press('Try again');
+    expect(overlay.dataset.mode).toBe('race');
+    play(1);
+    expect(trackRaced()).toBe('bertoa');
+    expect(sessionOf().state.tick).toBeGreaterThan(50);
+  });
+
+  it('draws the map of the track that is raced', () => {
+    const { minimap } = game as unknown as { minimap: Minimap };
+    const at = (): string => `${minimap.canvas.width}x${minimap.canvas.height}`;
+    const before = at();
+    chooseBertoa();
+    press('Race');
+    play(0.2);
+    const expected = createTrackMap(buildTrack(TRACKS.bertoa), 168).canvas;
+    expect(at()).not.toBe(before);
+    expect(at()).toBe(`${expected.width}x${expected.height}`);
+  });
+
+  it('waits in the pause when the player leaves while the track is being prepared', () => {
+    chooseBertoa();
+    press('Race');
+    send(page.window, 'blur');
+    play(0.2);
+    expect(overlay.dataset.mode).toBe('paused');
+  });
+
+  it('writes the best times of the track that was raced', () => {
+    chooseBertoa();
+    press('Back');
+    crossTheLine();
+    expect(store.profile.records.bertoa.easy.race).not.toBeNull();
+    expect(store.profile.records['peirao-vello'].easy.race).toBeNull();
+    play(1);
+    press('Change track');
+    expect(shownScreen('course')).toBeDefined();
+    expect(page.document.activeElement?.attributes.get('value')).toBe('bertoa');
   });
 });

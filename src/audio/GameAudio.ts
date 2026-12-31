@@ -3,6 +3,7 @@ import type { Track } from '../sim/track/types';
 import type { CarInput, CarState, RaceState, SimEvent } from '../sim/types';
 import { forwardSpeedOf, speedOf } from '../sim/vehicle';
 import { ambienceAt, WeatherNoises } from './ambience';
+import { CourseNoises, isOnLooseGround } from './courseNoises';
 import { EngineVoice, noteOf } from './engineSound';
 import type { HissOptions, Instrument, ToneOptions } from './sounds';
 import { axleStrain, VehicleNoises } from './vehicleNoises';
@@ -69,6 +70,7 @@ export class GameAudio implements Instrument {
   private awake = true;
   private heardAt = 0;
   private readonly weather = new WeatherNoises(this);
+  private readonly course = new CourseNoises(this);
   private readonly playerNoises = new VehicleNoises(this);
   private readonly rivalNoises = new WeakMap<CarState, VehicleNoises>();
 
@@ -224,8 +226,11 @@ export class GameAudio implements Instrument {
     set(wind.filter.frequency, ambience.windPitch, 0.25);
     set(crunch.gain.gain, active && !car.airborne ? ambience.crunch : 0);
     set(air.frequency, ambience.openness, 0.4);
-    if (active) this.weather.update(track, state, car, speed);
-    set(verge.gain.gain, car.onVerge && active && !car.airborne ? clamp(speed / 25, 0, 1) * 0.4 : 0);
+    if (active) {
+      this.weather.update(track, state, car, speed);
+      this.course.update(state, car);
+    }
+    set(verge.gain.gain, active && isOnLooseGround(state, car) ? clamp(speed / 25, 0, 1) * 0.4 : 0);
   }
 
   private noisesOf(rival: CarState): VehicleNoises {

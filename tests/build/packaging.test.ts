@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -55,12 +55,15 @@ describe('packaging', () => {
     expect(unknown).toEqual([]);
   });
 
-  it('builds with a square icon of 512 beside the page', { timeout: 60_000 }, async () => {
+  it('builds in less than 3 MB, with a square icon of 512 beside the page', { timeout: 60_000 }, async () => {
     const outDir = mkdtempSync(join(tmpdir(), 'fume-'));
     try {
       await build({ root: fileURLToPath(root), logLevel: 'silent', build: { outDir, emptyOutDir: true } });
       const icon = readFileSync(join(outDir, 'icon.png'));
       expect(pngSize(icon)).toEqual([512, 512]);
+      const files = readdirSync(outDir, { recursive: true, encoding: 'utf8' }).map((name) => statSync(join(outDir, name)));
+      const weight = files.filter((file) => file.isFile()).reduce((sum, { size }) => sum + size, 0);
+      expect(weight).toBeLessThan(3_000_000);
     } finally {
       rmSync(outDir, { recursive: true, force: true });
     }

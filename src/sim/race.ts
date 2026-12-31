@@ -2,6 +2,7 @@ import { handlingOf } from './handling';
 import { applyOil } from './oil';
 import { collideCars, collideWithCrates, collideWithObstacles, collideWithRamps, collideWithWalls } from './collisions';
 import { passGates, updateProgress } from './gates';
+import { handlingOn } from './patches';
 import { holdAfterRescue, isStuck, rescue, sink, startSinking } from './rescue';
 import { groundHeight } from './track/ground';
 import { placeOnRoad, pointAt, roadOf } from './track/locate';
@@ -131,7 +132,8 @@ function stepCar(track: Track, state: RaceState, index: number, input: CarInput,
   }
   const handling = handlingOf(car.vehicle, state.conditions.weather);
   if (handling.gust > 0) pushSideways(track, car, wind, handling);
-  stepVehicle(track, car, input, handling, index, state.events);
+  const felt = car.airborne ? handling : handlingOn(track, car.place, handling, state.tick * DT);
+  stepVehicle(track, car, input, felt, index, state.events);
   if (isSubmerged(track, car)) {
     startSinking(car);
     state.events.push({ type: 'splash', car: index });

@@ -1,13 +1,11 @@
-import { type BufferGeometry, InstancedBufferGeometry, MeshBasicMaterial, type Object3D, Texture } from 'three';
+import { type BufferGeometry, InstancedBufferGeometry, type Object3D } from 'three';
 import { describe, expect, it } from 'vitest';
 import { atmosphereOf } from '../../src/render/atmosphere/looks';
 import { WeatherStage } from '../../src/render/atmosphere/WeatherStage';
-import { Landscape } from '../../src/render/world/landscape';
 import type { WeatherId } from '../../src/sim/weather';
-import { track } from '../sim/helpers';
 
 function drawnIn(weather: WeatherId, calm: boolean): { rain: number; flakes: number; streaks: number } {
-  const stage = new WeatherStage(track, new Landscape(track), new Texture(), new MeshBasicMaterial());
+  const stage = new WeatherStage();
   stage.apply(atmosphereOf('day', weather), { track: 'peirao-vello', weather, windSeed: 7 }, calm);
   const geometries = (kind: string): BufferGeometry[] =>
     stage.group.children

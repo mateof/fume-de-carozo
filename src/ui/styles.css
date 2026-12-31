@@ -77,6 +77,8 @@ main#overlay {
 main#overlay.failed {
   display: grid;
   place-content: center;
+  justify-items: center;
+  gap: 1.2rem;
   padding: 2rem;
   text-align: center;
 }
@@ -492,7 +494,7 @@ dd {
 
 .course-body {
   display: grid;
-  grid-template-rows: auto auto minmax(0, max-content) auto;
+  grid-template-rows: auto auto auto minmax(0, max-content) auto;
   gap: 0.9rem;
   width: min(33rem, 100%);
   height: 100%;
@@ -508,6 +510,7 @@ dd {
 
 .course-about canvas {
   width: 9.5rem;
+  aspect-ratio: 4 / 3;
 }
 
 .course-name {
@@ -601,7 +604,7 @@ dd {
   display: grid;
 }
 
-.scroll-more svg {
+.scroll-frame > span svg {
   width: 1.2rem;
   height: 1.2rem;
   fill: none;
@@ -609,6 +612,100 @@ dd {
   stroke-width: 3.6;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+.scroll-row > .strip {
+  position: relative;
+  grid-area: auto;
+}
+
+.more-before > .strip {
+  mask: linear-gradient(90deg, transparent, black var(--fade));
+}
+
+.more-after > .strip {
+  mask: linear-gradient(270deg, transparent, black var(--fade));
+}
+
+.more-before.more-after > .strip {
+  mask: linear-gradient(90deg, transparent, black var(--fade), black calc(100% - var(--fade)), transparent);
+}
+
+.scroll-before,
+.scroll-after {
+  position: absolute;
+  inset-block: 50% auto;
+  display: none;
+  place-items: center;
+  width: 1.5rem;
+  height: 2.6rem;
+  translate: 0 -50%;
+  border-radius: 0.6rem;
+  background: var(--ink);
+  pointer-events: none;
+}
+
+.scroll-before {
+  left: -0.6rem;
+}
+
+.scroll-after {
+  right: -0.6rem;
+}
+
+.more-before > .scroll-before,
+.more-after > .scroll-after {
+  display: grid;
+}
+
+.strip.tracks .picker-row {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(4.5rem, 7rem);
+  justify-content: start;
+}
+
+.strip.tracks canvas {
+  aspect-ratio: 4 / 3;
+}
+
+.strip.tracks .picker-option:last-child::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 100%;
+  width: 0.4rem;
+}
+
+.loading {
+  display: grid;
+  place-content: center;
+  background: var(--ink);
+}
+
+.loading:not([data-shown='true']) {
+  background: none;
+}
+
+.loading-body {
+  display: grid;
+  justify-items: center;
+  gap: 0.9rem;
+  text-align: center;
+}
+
+.loading-body canvas {
+  width: min(15rem, 60cqw, 50cqh);
+  aspect-ratio: 4 / 3;
+}
+
+.loading-status {
+  color: var(--mist);
+}
+
+.loading-actions {
+  display: grid;
+  gap: 0.7rem;
+  width: min(20rem, 100%);
 }
 
 .records .with {
@@ -1192,7 +1289,7 @@ kbd {
 }
 
 .results-actions {
-  grid-template-columns: 2fr 1fr;
+  grid-template-columns: 2fr 1.3fr 1fr;
   gap: 0.7rem;
 }
 
@@ -2138,7 +2235,7 @@ kbd {
 
   .course-body {
     grid-template:
-      'back map choices' auto
+      'back map tracks' auto
       'name name choices' auto
       'records records choices' auto
       'note note choices' minmax(0, 1fr)
@@ -2183,6 +2280,10 @@ kbd {
 
   .course .back {
     padding-inline: 0.7rem 0.9rem;
+  }
+
+  .course .track-strip {
+    grid-area: tracks;
   }
 
   .course-choices {
@@ -2296,6 +2397,32 @@ kbd {
 
   .strip .picker-row {
     grid-template-columns: repeat(12, 3.5rem);
+  }
+}
+
+@container stage (max-height: 24rem) and (orientation: landscape) {
+  .course {
+    padding-block: 0.4rem;
+  }
+
+  .course-body {
+    gap: 0.35rem 0.9rem;
+  }
+
+  .course-name h2 {
+    font-size: 1.1rem;
+  }
+
+  .course-name,
+  .course-note {
+    font-size: 0.8rem;
+    line-height: 1.2;
+  }
+
+  .course-start .primary {
+    min-height: 2.75rem;
+    padding-block: 0.3rem;
+    font-size: 1.4rem;
   }
 }
 

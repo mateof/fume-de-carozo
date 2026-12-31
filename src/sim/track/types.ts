@@ -16,13 +16,35 @@ export interface RampDefinition {
   width: number;
 }
 
-export type TrackId = 'peirao-vello';
+export const TRACK_IDS = ['peirao-vello', 'bertoa', 'estrada-do-cabo', 'socalcos', 'riachuelo', 'malecon'] as const;
+
+export type TrackId = (typeof TRACK_IDS)[number];
 
 export interface PuddleDefinition {
   road: RoadName;
   distance: number;
   lateral: number;
   radius: number;
+}
+
+export const PATCH_KINDS = ['dirt', 'sand', 'ice', 'wood', 'wash'] as const;
+
+export type PatchKind = (typeof PATCH_KINDS)[number];
+
+export interface Tide {
+  period: number;
+  phase: number;
+  wet: number;
+}
+
+export interface PatchDefinition {
+  kind: PatchKind;
+  road: RoadName;
+  from: number;
+  to: number;
+  lateral: number;
+  width: number;
+  tide?: Tide;
 }
 
 export interface OilDefinition {
@@ -33,7 +55,7 @@ export interface OilDefinition {
 }
 
 export interface FixedObstacle {
-  kind: 'bollard' | 'granite';
+  kind: 'bollard' | 'granite' | 'tyres';
   road: RoadName;
   distance: number;
   lateral: number;
@@ -42,7 +64,7 @@ export interface FixedObstacle {
 }
 
 export interface MovingObstacle {
-  kind: 'forklift' | 'buoy';
+  kind: 'forklift' | 'buoy' | 'truck' | 'wagon' | 'gondola';
   road: RoadName;
   distance: number;
   fromLateral: number;
@@ -51,6 +73,7 @@ export interface MovingObstacle {
   phase: number;
   radius: number;
   height: number;
+  tail?: number;
 }
 
 export type ObstacleDefinition = FixedObstacle | MovingObstacle;
@@ -68,6 +91,7 @@ export interface ShortcutDefinition {
   verge: number;
   gap: { from: number; to: number };
   minTurbo: number;
+  savingDistance: number;
 }
 
 export interface TrackDefinition {
@@ -80,6 +104,7 @@ export interface TrackDefinition {
   ramps: RampDefinition[];
   oils: OilDefinition[];
   puddles: PuddleDefinition[];
+  patches: PatchDefinition[];
   obstacles: ObstacleDefinition[];
   crates: CrateDefinition[];
 }

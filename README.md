@@ -8,13 +8,13 @@
 
 **[Xogar no navegador](https://mateof.github.io/fume-de-carozo/)**
 
-Carreiras vistas desde arriba, ao carón dunha ría, con doce vehículos, de noite ou de día e con calquera ceo. Con derrapes, turbo, saltos, aceite e un atallo que cruza a auga. Xógase no navegador, con teclado, mando ou pantalla táctil.
+Carreiras vistas desde arriba por seis pistas, de Galicia á Habana, con doce vehículos, de noite ou de día e con calquera ceo. Con derrapes, turbo, saltos, aceite e un atallo que cruza a auga. Xógase no navegador, con teclado, mando ou pantalla táctil.
 
 «A fume de carozo» é ir a toda velocidade.
 
 ### Como se xoga
 
-Tres voltas ao Peirao Vello contra sete rivais, en tres dificultades.
+Tres voltas contra sete rivais, en seis pistas e tres dificultades.
 
 - **Derrapa** nas curvas: canto máis aguantas, máis pulo levas ao soltar. O fume pasa de branco a amarelo e a laranxa.
 - **O turbo** é a mazorca de abaixo. Énchese soa co tempo e moito máis rápido derrapando.
@@ -25,9 +25,20 @@ Tres voltas ao Peirao Vello contra sete rivais, en tres dificultades.
 
 Doce vehículos, todos dispoñibles desde o principio: Lura, Centola, Tractor, Tractoriño, Carretilla, Elevadora do peirao, Carro de vacas, Furgoneta do peixe, Dorna, Hórreo, Motocarro da feira e Pota do polbo. As barras de velocidade, aceleración, control e turbo mídense conducindo cada un na simulación do xogo. Podes cambiar a pintura, o debuxo, o casco, o mono, o número e o nome; o que elixes gárdase ao momento. Se colles o vehículo, o número ou a cor dun rival, cambia el.
 
+#### Pistas
+
+- **Peirao Vello**: un peirao de noite, con chuvia miúda e un atallo sobre a dársena.
+- **Polígono de Bértoa**: circuíto pechado entre naves, con ángulos rectos, unha rotonda, un camión que manobra marcha atrás e un treito de terra onde o tractor manda. O atallo salta desde un peirao de carga.
+- **Estrada do Cabo**: do porto ao faro polo borde do mar, ao solpor e con vento. As ondas mollan a calzada por treitos: a escuma avisa, e antes hai sinais. O atallo salta unha furna.
+- **Socalcos do Sil**: horquillas entre viñas e muros de pedra, ao amencer e con néboa. A vagoneta das uvas cruza a estrada: a campá avisa. O atallo salta un barranco.
+- **Riachuelo**: lastros e casas de chapa de cores en Bos Aires, ao solpor. A plataforma da ponte transportadora cruza a rúa: a campá avisa. O atallo salta unha canle.
+- **Malecón**: arco longo xunto ao mar e volta polas rúas da Habana, de día. As ondas saltan o muro por treitos. O atallo pasa por uns soportais sen teito e salta un foso.
+
+O trazado inspírase en sitios reais, pero non os copia. A primeira vez que corres nunha pista, o xogo prepáraa nun momento.
+
 #### Hora e ceo
 
-En «Peirao Vello», no menú, elixes a hora (noite, amencer, día ou solpor) e o ceo (despexado, chuvia miúda, treboada, néboa, neve ou vento con area). O ceo cambia o agarre, e a treboada deixa pozas. Con vento, a frecha «Refacho» avisa de onde vai empuxar. «Habitual» é o propio da pista e «Ao chou» sorteao. Só as carreiras con hora e ceo habituais contan para as mellores marcas, tamén se os elixes a man; ao chou non contan.
+Na pista, no menú, elixes tamén a hora (noite, amencer, día ou solpor) e o ceo (despexado, chuvia miúda, treboada, néboa, neve ou vento con area nas pistas con dunas). O ceo cambia o agarre, e a treboada deixa pozas. Con vento, a frecha «Refacho» avisa de onde vai empuxar. «Habitual» é o propio de cada pista e «Ao chou» sorteao. Só as carreiras con hora e ceo habituais contan para as mellores marcas, que se gardan por pista e dificultade: tamén se os elixes a man, pero non ao chou.
 
 ### Controis
 
@@ -83,6 +94,15 @@ npm run check
 
 `npm run check` revisa os tipos, pasa os tests e deixa o xogo en `dist/`. Ese cartafol é estático: podes servilo desde calquera sitio, tamén desde un subcartafol.
 
+### Engadir unha pista
+
+1. Escribe a definición en `src/sim/track/` (puntos do trazado, portas, atallo, perigos e terreos) e engádea a `TRACK_IDS` e a `TRACKS`.
+2. Escribe o seu mundo en `src/render/world/worlds/`: relevo, cores, farois e adornos.
+3. Dálle hora e ceo habituais en `src/atmosphere/choices.ts`, di alí se ten dunas, e nome e lugar en `src/i18n/tracks.ts`.
+4. Con `npm run dev`, abre `/tools/tracks/`: ensina o mapa, a curvatura, a velocidade e as regras que incumpre. `npm run balance` compara os vehículos.
+
+Os tests percorren todas as pistas do catálogo.
+
 ### En Trebello
 
 Compila e copia o contido de `dist/` nun cartafol propio dentro do cartafol de xogos do Arcade. A ficha do xogo é `trebello-game.json` e a portada `cover.png`. O xogo non pide nada á rede e funciona aínda que o navegador non lle deixe gardar datos.
@@ -93,13 +113,13 @@ A portada e a icona debúxaas o propio xogo: con `npm run dev`, abre `/tools/cov
 
 **[Jugar en el navegador](https://mateof.github.io/fume-de-carozo/)**
 
-Carreras vistas desde arriba, junto a una ría, con doce vehículos, de noche o de día y con cualquier cielo. Con derrapes, turbo, saltos, aceite y un atajo que cruza el agua. Se juega en el navegador, con teclado, mando o pantalla táctil.
+Carreras vistas desde arriba por seis pistas, de Galicia a La Habana, con doce vehículos, de noche o de día y con cualquier cielo. Con derrapes, turbo, saltos, aceite y un atajo que cruza el agua. Se juega en el navegador, con teclado, mando o pantalla táctil.
 
 «A fume de carozo» es ir a toda velocidad.
 
 ### Cómo se juega
 
-Tres vueltas al Peirao Vello contra siete rivales, en tres dificultades.
+Tres vueltas contra siete rivales, en seis pistas y tres dificultades.
 
 - **Derrapa** en las curvas: cuanto más aguantas, más impulso llevas al soltar. El humo pasa de blanco a amarillo y a naranja.
 - **El turbo** es la mazorca de abajo. Se llena sola con el tiempo y mucho más rápido derrapando.
@@ -110,9 +130,20 @@ Tres vueltas al Peirao Vello contra siete rivales, en tres dificultades.
 
 Doce vehículos, todos disponibles desde el principio: Lura (calamar), Centola (centollo), Tractor, Tractoriño (tractorcito), Carretilla, Elevadora do peirao (carretilla elevadora), Carro de vacas, Furgoneta do peixe (del pescado), Dorna (barca), Hórreo (granero), Motocarro da feira (de la feria) y Pota do polbo (olla del pulpo). Las barras de velocidad, aceleración, control y turbo se miden conduciendo cada uno en la simulación del juego. Puedes cambiar la pintura, el dibujo, el casco, el mono, el número y el nombre; lo que eliges se guarda al momento. Si coges el vehículo, el número o el color de un rival, cambia él.
 
+#### Pistas
+
+- **Peirao Vello**: un muelle de noche, con lluvia fina y un atajo sobre la dársena.
+- **Polígono de Bértoa**: circuito cerrado entre naves, con ángulos rectos, una rotonda, un camión que maniobra marcha atrás y un tramo de tierra donde manda el tractor. El atajo salta desde un muelle de carga.
+- **Estrada do Cabo**: del puerto al faro por el borde del mar, al atardecer y con viento. Las olas mojan la calzada por tramos: la espuma avisa, y antes hay señales. El atajo salta una furna.
+- **Socalcos do Sil**: horquillas entre viñas y muros de piedra, al amanecer y con niebla. La vagoneta de las uvas cruza la carretera: la campana avisa. El atajo salta un barranco.
+- **Riachuelo**: adoquines y casas de chapa de colores en Buenos Aires, al atardecer. La plataforma del puente transportador cruza la calle: la campana avisa. El atajo salta un canal.
+- **Malecón**: arco largo junto al mar y vuelta por las calles de La Habana, de día. Las olas saltan el muro por tramos. El atajo pasa por unos soportales sin techo y salta un foso.
+
+El trazado se inspira en sitios reales, pero no los copia. La primera vez que corres en una pista, el juego la prepara en un momento.
+
 #### Hora y cielo
 
-En «Peirao Vello», en el menú, eliges la hora (noche, amanecer, día o atardecer) y el cielo (despejado, lluvia fina, tormenta, niebla, nieve o viento con arena). El cielo cambia el agarre, y la tormenta deja charcos. Con viento, la flecha «Ráfaga» avisa de hacia dónde va a empujar. «Habitual» es lo propio de la pista y «Al azar» lo sortea. Solo las carreras con hora y cielo habituales cuentan para las mejores marcas, también si los eliges a mano; al azar no cuentan.
+En la pista, en el menú, eliges también la hora (noche, amanecer, día o atardecer) y el cielo (despejado, lluvia fina, tormenta, niebla, nieve o viento, con arena en las pistas con dunas). El cielo cambia el agarre, y la tormenta deja charcos. Con viento, la flecha «Ráfaga» avisa de hacia dónde va a empujar. «Habitual» es lo propio de cada pista y «Al azar» lo sortea. Solo las carreras con hora y cielo habituales cuentan para las mejores marcas, que se guardan por pista y dificultad: también si los eliges a mano, pero no al azar.
 
 ### Controles
 
@@ -168,6 +199,15 @@ npm run check
 
 `npm run check` revisa los tipos, pasa los tests y deja el juego en `dist/`. Esa carpeta es estática: puedes servirla desde cualquier sitio, también desde una subcarpeta.
 
+### Añadir una pista
+
+1. Escribe la definición en `src/sim/track/` (puntos del trazado, puertas, atajo, peligros y terrenos) y añádela a `TRACK_IDS` y a `TRACKS`.
+2. Escribe su mundo en `src/render/world/worlds/`: relieve, colores, farolas y adornos.
+3. Dale hora y cielo habituales en `src/atmosphere/choices.ts`, di ahí si tiene dunas, y nombre y lugar en `src/i18n/tracks.ts`.
+4. Con `npm run dev`, abre `/tools/tracks/`: enseña el mapa, la curvatura, la velocidad y las reglas que incumple. `npm run balance` compara los vehículos.
+
+Los tests recorren todas las pistas del catálogo.
+
 ### En Trebello
 
 Compila y copia el contenido de `dist/` en una carpeta propia dentro de la carpeta de juegos del Arcade. La ficha del juego es `trebello-game.json` y la portada `cover.png`. El juego no pide nada a la red y funciona aunque el navegador no le deje guardar datos.
@@ -178,13 +218,13 @@ La portada y el icono los dibuja el propio juego: con `npm run dev`, abre `/tool
 
 **[Play in the browser](https://mateof.github.io/fume-de-carozo/)**
 
-Top-down racing beside a Galician estuary, with twelve vehicles, by night or day and under any sky. With drifts, turbo, jumps, oil and a shortcut across the water. It runs in the browser with keyboard, gamepad or touch.
+Top-down racing on six tracks, from Galicia to Havana, with twelve vehicles, by night or day and under any sky. With drifts, turbo, jumps, oil and a shortcut across the water. It runs in the browser with keyboard, gamepad or touch.
 
 "A fume de carozo" is Galician for going flat out.
 
 ### How to play
 
-Three laps of Peirao Vello against seven rivals, at three difficulty levels.
+Three laps against seven rivals, on six tracks and at three difficulty levels.
 
 - **Drift** through corners: the longer you hold it, the bigger the push when you let go. The smoke turns from white to yellow to orange.
 - **Turbo** is the corn cob at the bottom. It refills over time, and much faster while drifting.
@@ -195,9 +235,20 @@ Three laps of Peirao Vello against seven rivals, at three difficulty levels.
 
 Twelve vehicles, all available from the start: Lura (squid), Centola (spider crab), Tractor, Tractoriño (garden tractor), Carretilla (wheelbarrow), Elevadora do peirao (forklift), Carro de vacas (cow cart), Furgoneta do peixe (fish van), Dorna (boat on wheels), Hórreo (granary on wheels), Motocarro da feira (market trike) and Pota do polbo (octopus pot). The speed, acceleration, handling and turbo bars are measured by driving each one in the game's simulation. You can change the paint, pattern, helmet, suit, number and name; every choice is saved at once. If you take a rival's vehicle, number or colour, the rival changes.
 
+#### Tracks
+
+- **Peirao Vello**: a pier at night, in the drizzle, with a shortcut over the dock.
+- **Polígono de Bértoa**: a closed circuit between warehouses, with square corners, a roundabout, a truck backing into the road and a stretch of dirt where the tractor rules. The shortcut jumps off a loading dock.
+- **Estrada do Cabo**: from the harbour to the lighthouse along the edge of the sea, at sunset and in the wind. Waves wet stretches of the road: the foam gives warning, and there are signs before them. The shortcut jumps over a sea cave.
+- **Socalcos do Sil**: hairpins between vineyards and stone walls, at dawn and in the fog. The grape wagon crosses the road: its bell gives warning. The shortcut jumps over a ravine.
+- **Riachuelo**: cobbles and colourful tin houses in Buenos Aires, at sunset. The platform of the transporter bridge crosses the street: its bell gives warning. The shortcut jumps over a canal.
+- **Malecón**: a long arc along the sea and back through the streets of Havana, by day. Waves jump the wall in places. The shortcut runs through a roofless arcade and jumps over a moat.
+
+The layouts are inspired by real places, not copied from them. The first time you race on a track, the game takes a moment to get it ready.
+
 #### Time and sky
 
-In "Peirao Vello", on the menu, you choose the time (night, dawn, day or sunset) and the sky (clear, drizzle, storm, fog, snow or sandy wind). The sky changes the grip, and storms leave puddles. In wind, the "Gust" arrow warns which way it will push. "Usual" is the track's own and "Random" draws one. Only races with the usual time and sky count for best times, also when you pick them by hand; random ones do not.
+On the track screen, from the menu, you also choose the time (night, dawn, day or sunset) and the sky (clear, drizzle, storm, fog, snow or wind, sandy on the tracks with dunes). The sky changes the grip, and storms leave puddles. In wind, the "Gust" arrow warns which way it will push. "Usual" is each track's own and "Random" draws one. Only races with the usual time and sky count for best times, which are kept for each track and difficulty: also when you pick them by hand, but not at random.
 
 ### Controls
 
@@ -252,6 +303,15 @@ npm run check
 ```
 
 `npm run check` checks types, runs the tests and leaves the game in `dist/`. That folder is static: serve it from anywhere, subfolders included.
+
+### Adding a track
+
+1. Write its definition in `src/sim/track/` (points of the road, gates, shortcut, hazards and ground) and add it to `TRACK_IDS` and `TRACKS`.
+2. Write its world in `src/render/world/worlds/`: relief, colours, lamps and scenery.
+3. Give it its usual time and sky in `src/atmosphere/choices.ts`, say there whether it has dunes, and set its name and place in `src/i18n/tracks.ts`.
+4. With `npm run dev`, open `/tools/tracks/`: it shows the map, the curvature, the speed and the rules it breaks. `npm run balance` compares the vehicles.
+
+The tests go through every track in the catalogue.
 
 ### In Trebello
 

@@ -5,9 +5,12 @@ import { TICK_RATE } from '../../src/sim/tuning';
 import { VEHICLES } from '../../src/sim/vehicles';
 import { speedOf } from '../../src/sim/vehicle';
 import { WEATHERS } from '../../src/sim/weather';
-import { routes, track } from './helpers';
+import { TRACK_IDS } from '../../src/sim/track/types';
+import { courseOf } from './helpers';
 
-describe('a field of different vehicles', () => {
+describe.each(TRACK_IDS)('a field of different vehicles on %s', (id) => {
+  const { track, routes } = courseOf(id);
+
   it.each(WEATHERS.map((weather, round) => ({ weather, round })))(
     'finishes in $weather without anyone stopped for long',
     ({ weather, round }) => {

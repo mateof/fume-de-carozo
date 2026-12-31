@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="gl">
+  <head>
+    <meta charset="utf-8" />
+    <title>Fume de Carozo: pistas</title>
+    <style>
+      body {
+        display: grid;
+        justify-items: center;
+        gap: 1rem;
+        margin: 1rem;
+        background: #06151a;
+        color: #eef3e6;
+        font-family: system-ui, sans-serif;
+      }
+      canvas {
+        max-width: 100%;
+      }
+      form {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 1rem;
+      }
+      form [type='range'] {
+        width: 30rem;
+      }
+      h2 {
+        margin: 0;
+        font-size: 1rem;
+      }
+      #faults {
+        margin: 0;
+        color: #ff8f8f;
+      }
+    </style>
+  </head>
+  <body>
+    <form id="controls">
+      <label>Pista <select name="track"></select></label>
+      <label>Distancia <input type="range" name="distance" min="0" value="0" /></label>
+      <label><input type="checkbox" name="shortcut" /> atallo</label>
+      <output id="place"></output>
+    </form>
+    <output id="summary"></output>
+    <ul id="faults"></ul>
+    <h2>Mapa: de vermello, lento, a verde, a tope. Número: distancia</h2>
+    <canvas id="map"></canvas>
+    <h2>Velocidade da trazada (amarelo, km/h) e curvatura (azul, esquerda abaixo, dereita arriba)</h2>
+    <canvas id="profile"></canvas>
+    <h2>Coa súa hora e o seu ceo</h2>
+    <canvas id="scene"></canvas>
+    <script type="module" src="./tracks.ts"></script>
+  </body>
+</html>

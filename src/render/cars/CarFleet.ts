@@ -58,7 +58,7 @@ export class CarFleet {
   private readonly headlights: InstancedMesh;
 
   constructor(
-    private readonly track: Track,
+    private track: Track,
     entrants: Entrant[],
     paint: Material,
   ) {
@@ -103,6 +103,10 @@ export class CarFleet {
         shake: 0,
       },
     }));
+  }
+
+  changeTrack(track: Track): void {
+    this.track = track;
   }
 
   setHeadlights(power: number): void {

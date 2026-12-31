@@ -37,6 +37,16 @@ describe('RaceSession', () => {
     expect(seen.filter((type) => type === 'go')).toHaveLength(1);
   });
 
+  it('draws obstacles and surges at the instant of the cars it draws', () => {
+    const session = new RaceSession(track, lines, options);
+    while (session.state.tick < 300) session.advance(DT, input());
+    const whole = session.obstacleTime;
+    expect(whole).toBeGreaterThanOrEqual((session.state.tick - 2) * DT - 1e-9);
+    expect(whole).toBeLessThan((session.state.tick - 1) * DT);
+    session.advance(DT / 4, input());
+    expect(session.obstacleTime).toBeCloseTo(whole + DT / 4);
+  });
+
   it('races the vehicles it is given', () => {
     for (const given of [vehicles, VEHICLES.slice(4)]) {
       const session = new RaceSession(track, lines, { ...options, vehicles: given });
