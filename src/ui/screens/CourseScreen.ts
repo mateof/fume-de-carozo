@@ -14,6 +14,7 @@ import type { Records } from '../../storage/profile';
 import { createChoice } from '../choice';
 import { conditionsText, recordsText } from '../conditionsText';
 import { button, element, icon, ICONS, setText } from '../dom';
+import { createScrollArea } from '../scrollArea';
 
 export interface CourseActions {
   choose(change: { hour?: HourChoice; sky?: SkyChoice; difficulty?: Difficulty }): void;
@@ -67,22 +68,16 @@ export class CourseScreen {
       element(
         'div',
         { class: 'course-body' },
+        button('secondary back', () => actions.back(), icon(ICONS.left), this.backText),
         element(
           'div',
           { class: 'course-about' },
-          button('secondary back', () => actions.back(), icon(ICONS.left), this.backText),
           element('div', { class: 'course-name' }, this.title, this.info, this.conditions),
           map,
           element('dl', { class: 'records' }, ...records),
-        ),
-        element(
-          'div',
-          { class: 'course-choices' },
-          this.hour.root,
-          this.sky.root,
           this.note,
-          this.difficulty.root,
         ),
+        createScrollArea('course-choices', this.hour.root, this.sky.root, this.difficulty.root),
         element('div', { class: 'course-start' }, this.start),
       ),
     );
@@ -94,7 +89,7 @@ export class CourseScreen {
     setText(this.title, messages.trackName);
     setText(this.info, `${Math.round(view.length)} m · ${messages.trackInfo}`);
     setText(this.conditions, conditionsText(messages, view.usual, hour, sky));
-    setText(this.note, recordsText(messages, hour, sky));
+    setText(this.note, recordsText(messages, view.usual, hour, sky));
     setText(this.backText, messages.back);
     setText(this.raceText, messages.race);
     this.hour.translate(messages.hour, messages);

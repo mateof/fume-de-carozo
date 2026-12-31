@@ -14,6 +14,6 @@ export function conditionsText(messages: Messages, usual: Conditions, hour: Hour
   return `${hourText}, ${lowerFirst(skyText)}`;
 }
 
-export function recordsText(messages: Messages, hour: HourChoice, sky: SkyChoice): string {
-  return isUsual(hour, sky) ? messages.onlyUsual : messages.notUsual;
+export function recordsText(messages: Messages, usual: Conditions, hour: HourChoice, sky: SkyChoice): string {
+  return isUsual(usual, hour, sky) ? messages.onlyUsual : messages.notUsual;
 }

@@ -1,10 +1,3 @@
-import { expect, it } from 'vitest';
-import { PILOTS, spreadBetweenVehicles } from '../../tools/balance/measure';
-import { routes, track } from './helpers';
+import { describeBalance } from './balance';
 
-it.each(['goodJumping', 'averageJumping'] as const)(
-  'keeps the best and the worst vehicle within four percent when they take the shortcut, %s',
-  (pilot) => {
-    expect(spreadBetweenVehicles(track, routes, PILOTS[pilot], 21)).toBeLessThan(0.04);
-  },
-);
+describeBalance('goodJumping');

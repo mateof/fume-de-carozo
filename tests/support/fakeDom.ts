@@ -132,6 +132,16 @@ export class FakeElement extends EventTarget {
 
 class FakeInput extends FakeElement {}
 
+export class FakeResizeObserver {
+  static readonly created: FakeResizeObserver[] = [];
+
+  constructor(readonly notify: () => void) {
+    FakeResizeObserver.created.push(this);
+  }
+
+  observe(): void {}
+}
+
 export class FakeDocument extends EventTarget {
   hidden = false;
   activeElement: FakeElement | null = null;
@@ -160,6 +170,7 @@ export function installFakePage(): FakePage {
   vi.stubGlobal('document', page.document);
   vi.stubGlobal('navigator', { getGamepads: () => page.gamepads, hardwareConcurrency: 8 });
   vi.stubGlobal('Element', FakeElement);
+  vi.stubGlobal('ResizeObserver', FakeResizeObserver);
   vi.stubGlobal('HTMLElement', FakeElement);
   vi.stubGlobal('HTMLInputElement', FakeInput);
   return page;

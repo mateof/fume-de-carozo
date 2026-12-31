@@ -24,15 +24,25 @@ describe('grid', () => {
     );
   });
 
-  it.each(Object.values(PAINTS))('gives the yellow to the rival whose colour was taken (%i)', (paint) => {
+  it.each(Object.values(PAINTS))('gives another colour to the rival whose colour was taken (%i)', (paint) => {
     const grid = gridWith(player({ paint }));
     grid.forEach(({ car }, slot) => {
       if (slot !== PLAYER_SLOT) expect(lookAlike(car.paint, paint)).toBe(false);
     });
-    const taken = RIVAL_ENTRANTS.find(({ car }) => lookAlike(car.paint, paint));
-    const heir = grid.find(({ driver }) => driver.name === taken?.driver.name);
-    if (heir) expect(heir.car.paint).toBe(PAINTS.maize);
+    const colours = grid.map(({ car }) => car.paint);
+    expect(colours.some((one, slot) => colours.slice(slot + 1).some((other) => lookAlike(one, other)))).toBe(false);
   });
+
+  it.each(RIVAL_ENTRANTS.map((rival) => [rival.driver.name, rival] as const))(
+    'never turns %s into the car the player starts with after taking everything from them',
+    (name, { car: taken }) => {
+      const heir = rivalsAgainst(player(taken)).find(({ driver }) => driver.name === name);
+      const { car: first } = PLAYER_ENTRANT;
+      expect(heir?.car.vehicle).not.toBe(first.vehicle);
+      expect(heir?.car.number).not.toBe(first.number);
+      expect(lookAlike(heir?.car.paint ?? 0, first.paint)).toBe(false);
+    },
+  );
 
   it('never repeats a number', () => {
     const numbers = gridWith(player({ number: 23 })).map(({ car }) => car.number);

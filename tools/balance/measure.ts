@@ -6,7 +6,7 @@ import { createRace, stepRace } from '../../src/sim/race';
 import type { Track } from '../../src/sim/track/types';
 import { TICK_RATE } from '../../src/sim/tuning';
 import { VEHICLES, type VehicleId } from '../../src/sim/vehicles';
-import { WEATHERS, type WeatherId } from '../../src/sim/weather';
+import type { WeatherId } from '../../src/sim/weather';
 
 const LIMIT_TICKS = TICK_RATE * 240;
 
@@ -41,14 +41,17 @@ export function raceAlone(
   return { time: race.cars[0].finishedAt ?? Infinity, falls };
 }
 
-export function spreadBetweenVehicles(track: Track, routes: Routes, skill: DriverSkill, seed: number): number {
-  const shares = new Map(VEHICLES.map((vehicle) => [vehicle, 0]));
-  for (const weather of WEATHERS) {
-    const times = VEHICLES.map((vehicle) => raceAlone(track, routes, vehicle, weather, skill, seed).time);
-    const average = times.reduce((sum, time) => sum + time, 0) / times.length;
-    VEHICLES.forEach((vehicle, index) => {
-      shares.set(vehicle, shares.get(vehicle)! + times[index] / average / WEATHERS.length);
-    });
-  }
-  return Math.max(...shares.values()) - Math.min(...shares.values());
+export type TimeShares = Map<VehicleId, number>;
+
+export function sharesIn(track: Track, routes: Routes, skill: DriverSkill, weather: WeatherId, seed: number): TimeShares {
+  const times = VEHICLES.map((vehicle) => raceAlone(track, routes, vehicle, weather, skill, seed).time);
+  const average = times.reduce((sum, time) => sum + time, 0) / times.length;
+  return new Map(VEHICLES.map((vehicle, index) => [vehicle, times[index] / average]));
+}
+
+export function spreadOf(measures: readonly TimeShares[]): number {
+  const averages = VEHICLES.map(
+    (vehicle) => measures.reduce((sum, shares) => sum + (shares.get(vehicle) ?? Infinity), 0) / measures.length,
+  );
+  return Math.max(...averages) - Math.min(...averages);
 }

@@ -19,8 +19,8 @@ export const USUAL_CONDITIONS: Record<TrackId, Conditions> = {
   'peirao-vello': { hour: 'night', weather: 'drizzle' },
 };
 
-export function isUsual(hour: HourChoice, sky: SkyChoice): boolean {
-  return hour === 'usual' && sky === 'usual';
+export function isUsual(usual: Conditions, hour: HourChoice, sky: SkyChoice): boolean {
+  return (hour === 'usual' || hour === usual.hour) && (sky === 'usual' || sky === usual.weather);
 }
 
 function settle<T extends string>(choice: T | 'usual' | 'random', usual: T, options: readonly T[], random: () => number): T {

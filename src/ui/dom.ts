@@ -39,6 +39,7 @@ export function icon(path: string): SVGSVGElement {
 export const ICONS = {
   left: 'M15 4 7 12l8 8',
   right: 'm9 4 8 8-8 8',
+  down: 'm4 8 8 8 8-8',
   pause: 'M8 5v14M16 5v14',
   drift: 'M4 19c5 0 6-3 7-7s3-7 9-7M4 13c3 0 4-1 5-4M12 20c4 0 5-2 6-6',
   turbo: 'M5 5l7 7-7 7M12 5l7 7-7 7',

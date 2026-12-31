@@ -610,7 +610,7 @@ export class Game {
       this.moveCamera(dt);
     }
     const car = state.cars[PLAYER_SLOT];
-    this.audio.update(state, PLAYER_SLOT, input, this.mode === 'race' || this.mode === 'results', car.heading);
+    this.audio.update(this.track, state, PLAYER_SLOT, input, this.mode === 'race' || this.mode === 'results', car.heading);
     this.view.render();
     if (this.mode === 'race') this.updateHud(dt);
     if (this.mode === 'race' && this.session.playerFinished) {
@@ -642,7 +642,7 @@ export class Game {
   }
 
   private watchQuality(elapsed: number): void {
-    if (this.settings.quality !== 'auto' || document.hidden) return;
+    if (this.settings.quality !== 'auto' || document.hidden || this.sheet === 'garage') return;
     const lower = this.governor.observe(elapsed);
     if (lower) this.view.setQuality(lower);
   }

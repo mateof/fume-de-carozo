@@ -25,7 +25,7 @@ Doce vehículos, todos dispoñibles desde o principio: Lura, Centola, Tractor, T
 
 #### Hora e ceo
 
-En «Peirao Vello», no menú, elixes a hora (noite, amencer, día ou solpor) e o ceo (despexado, chuvia miúda, treboada, néboa, neve ou vento con area). O ceo cambia o agarre, e a treboada deixa pozas. Con vento, a frecha «Refacho» avisa de onde vai empuxar. «Habitual» é o propio da pista e «Ao chou» sorteao. Só as carreiras con hora e ceo habituais contan para as mellores marcas.
+En «Peirao Vello», no menú, elixes a hora (noite, amencer, día ou solpor) e o ceo (despexado, chuvia miúda, treboada, néboa, neve ou vento con area). O ceo cambia o agarre, e a treboada deixa pozas. Con vento, a frecha «Refacho» avisa de onde vai empuxar. «Habitual» é o propio da pista e «Ao chou» sorteao. Só as carreiras con hora e ceo habituais contan para as mellores marcas, tamén se os elixes a man; ao chou non contan.
 
 ### Controis
 
@@ -108,7 +108,7 @@ Doce vehículos, todos disponibles desde el principio: Lura (calamar), Centola (
 
 #### Hora y cielo
 
-En «Peirao Vello», en el menú, eliges la hora (noche, amanecer, día o atardecer) y el cielo (despejado, lluvia fina, tormenta, niebla, nieve o viento con arena). El cielo cambia el agarre, y la tormenta deja charcos. Con viento, la flecha «Ráfaga» avisa de hacia dónde va a empujar. «Habitual» es lo propio de la pista y «Al azar» lo sortea. Solo las carreras con hora y cielo habituales cuentan para las mejores marcas.
+En «Peirao Vello», en el menú, eliges la hora (noche, amanecer, día o atardecer) y el cielo (despejado, lluvia fina, tormenta, niebla, nieve o viento con arena). El cielo cambia el agarre, y la tormenta deja charcos. Con viento, la flecha «Ráfaga» avisa de hacia dónde va a empujar. «Habitual» es lo propio de la pista y «Al azar» lo sortea. Solo las carreras con hora y cielo habituales cuentan para las mejores marcas, también si los eliges a mano; al azar no cuentan.
 
 ### Controles
 
@@ -191,7 +191,7 @@ Twelve vehicles, all available from the start: Lura (squid), Centola (spider cra
 
 #### Time and sky
 
-In "Peirao Vello", on the menu, you choose the time (night, dawn, day or sunset) and the sky (clear, drizzle, storm, fog, snow or sandy wind). The sky changes the grip, and storms leave puddles. In wind, the "Gust" arrow warns which way it will push. "Usual" is the track's own and "Random" draws one. Only races with the usual time and sky count for best times.
+In "Peirao Vello", on the menu, you choose the time (night, dawn, day or sunset) and the sky (clear, drizzle, storm, fog, snow or sandy wind). The sky changes the grip, and storms leave puddles. In wind, the "Gust" arrow warns which way it will push. "Usual" is the track's own and "Random" draws one. Only races with the usual time and sky count for best times, also when you pick them by hand; random ones do not.
 
 ### Controls
 

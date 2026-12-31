@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { flashAt, strikeOf, thunderBetween } from '../../src/atmosphere/lightning';
+import { flashAt, flashSeen, strikeOf, thunderBetween } from '../../src/atmosphere/lightning';
+import type { WeatherId } from '../../src/sim/weather';
 
 const SEEDS = [1, 7, 42, -9, 123456];
 const FRAME = 1 / 60;
@@ -41,5 +42,15 @@ describe('lightning', () => {
       }
       expect(heard).toBe(10);
     }
+  });
+
+  it('never flashes with reduced motion, and only in a storm without it', () => {
+    const brightest = (weather: WeatherId, calm: boolean): number => {
+      const conditions = { track: 'peirao-vello', weather, windSeed: 7 } as const;
+      return Math.max(...Array.from({ length: 60 / FRAME }, (_, frame) => flashSeen(conditions, frame * FRAME, calm)));
+    };
+    expect(brightest('storm', true)).toBe(0);
+    expect(brightest('storm', false)).toBeGreaterThan(0.4);
+    expect(brightest('drizzle', false)).toBe(0);
   });
 });

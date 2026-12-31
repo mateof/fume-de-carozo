@@ -1,4 +1,5 @@
 import { clamp } from '../sim/math';
+import type { Track } from '../sim/track/types';
 import type { CarInput, CarState, RaceState, SimEvent } from '../sim/types';
 import { forwardSpeedOf, speedOf } from '../sim/vehicle';
 import { ambienceAt, WeatherNoises } from './ambience';
@@ -163,7 +164,14 @@ export class GameAudio implements Instrument {
     this.settle();
   }
 
-  update(state: RaceState, playerIndex: number, input: CarInput, active: boolean, bearing: number): void {
+  update(
+    track: Track,
+    state: RaceState,
+    playerIndex: number,
+    input: CarInput,
+    active: boolean,
+    bearing: number,
+  ): void {
     if (!this.graph || !this.playing) return;
     const { context, player, rivals, squeal, rush, rain, verge, wind, crunch, air, axle } = this.graph;
     const now = context.currentTime;
@@ -216,7 +224,7 @@ export class GameAudio implements Instrument {
     set(wind.filter.frequency, ambience.windPitch, 0.25);
     set(crunch.gain.gain, active && !car.airborne ? ambience.crunch : 0);
     set(air.frequency, ambience.openness, 0.4);
-    if (active) this.weather.update(state, car, speed);
+    if (active) this.weather.update(track, state, car, speed);
     set(verge.gain.gain, car.onVerge && active && !car.airborne ? clamp(speed / 25, 0, 1) * 0.4 : 0);
   }
 

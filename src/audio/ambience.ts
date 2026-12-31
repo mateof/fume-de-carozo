@@ -1,14 +1,13 @@
 import { forecastGust } from '../atmosphere/gusts';
 import { thunderBetween } from '../atmosphere/lightning';
 import { clamp, lerp } from '../sim/math';
-import { peiraoVello } from '../sim/track/peiraoVello';
-import type { TrackDefinition, TrackId } from '../sim/track/types';
+import { isInPuddle } from '../sim/puddles';
+import type { Track } from '../sim/track/types';
 import { DT } from '../sim/tuning';
 import type { CarState, RaceState } from '../sim/types';
 import { type WeatherId, WEATHER_SPECS } from '../sim/weather';
 import type { Instrument } from './sounds';
 
-const TRACKS: Record<TrackId, TrackDefinition> = { 'peirao-vello': peiraoVello };
 const FOGHORN_EVERY = 17;
 const LONGEST_STEP = 0.5;
 const OPEN_AIR = 20000;
@@ -43,14 +42,6 @@ export function ambienceAt(state: RaceState, speed: number): AmbienceMix {
   };
 }
 
-export function isOverPuddle({ conditions }: RaceState, { place, airborne }: CarState): boolean {
-  if (airborne || !WEATHER_SPECS[conditions.weather].puddles) return false;
-  return TRACKS[conditions.track].puddles.some(
-    ({ road, distance, lateral, radius }) =>
-      road === place.road && Math.hypot(place.distance - distance, place.lateral - lateral) < radius,
-  );
-}
-
 export class WeatherNoises {
   private seconds = 0;
   private untilFoghorn = 5;
@@ -58,7 +49,7 @@ export class WeatherNoises {
 
   constructor(private readonly instrument: Instrument) {}
 
-  update(state: RaceState, car: CarState, speed: number): void {
+  update(track: Track, state: RaceState, car: CarState, speed: number): void {
     const { weather, windSeed } = state.conditions;
     const seconds = state.tick * DT;
     const elapsed = seconds - this.seconds;
@@ -69,7 +60,7 @@ export class WeatherNoises {
     }
     if (followed && weather === 'fog') this.foghorn(elapsed);
     this.seconds = seconds;
-    const wet = isOverPuddle(state, car);
+    const wet = WEATHER_SPECS[weather].puddles && isInPuddle(track, car);
     if (wet && !this.wet) {
       const force = clamp(speed / 40, 0.2, 1);
       this.instrument.hiss({ from: 1700, to: 420, length: 0.42, volume: 0.5 * force, q: 0.6 });

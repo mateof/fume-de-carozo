@@ -127,7 +127,7 @@ function showLive(): void {
     const events = advance(view, session, dt);
     const { state } = session;
     const car = state.cars[PLAYER_SLOT];
-    audio.update(state, PLAYER_SLOT, session.inputs[PLAYER_SLOT] ?? IDLE_INPUT, true, car.heading);
+    audio.update(track, state, PLAYER_SLOT, session.inputs[PLAYER_SLOT] ?? IDLE_INPUT, true, car.heading);
     audio.handle(events, PLAYER_SLOT);
     view.render();
     const arrow = gustArrow(state, PLAYER_SLOT);

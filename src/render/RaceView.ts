@@ -21,7 +21,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import type { HourId } from '../atmosphere/hours';
-import { flashAt } from '../atmosphere/lightning';
+import { flashSeen } from '../atmosphere/lightning';
 import type { Entrant } from '../garage/appearance';
 import { isInPuddle } from '../sim/puddles';
 import type { Track } from '../sim/track/types';
@@ -277,8 +277,7 @@ export class RaceView {
   private shine(state: RaceState): void {
     const { conditions, tick, time } = state;
     const look = this.atmosphere;
-    const stormy = conditions.weather === 'storm' && !this.rig.settings.calm;
-    const flash = stormy ? flashAt(conditions.windSeed, tick * DT) : 0;
+    const flash = flashSeen(conditions, tick * DT, this.rig.settings.calm);
     this.skylight.intensity = look.fill * (1 + flash * 0.7);
     this.moonlight.intensity = look.sunPower * (1 + flash * 0.5);
     this.fog.color.copy(look.haze).lerp(FLASH_COLOR, flash * 0.35);
@@ -300,9 +299,10 @@ export class RaceView {
   }
 
   changeEntrants(entrants: Entrant[]): void {
-    this.scene.remove(this.fleet.group);
-    this.fleet.dispose();
+    const previous = this.fleet;
+    this.scene.remove(previous.group);
     this.fleet = new CarFleet(this.track, entrants, this.paint);
+    previous.dispose();
     this.fleet.setHeadlights(this.atmosphere.headlights);
     this.scene.add(this.fleet.group);
   }

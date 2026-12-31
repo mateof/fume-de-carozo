@@ -1,4 +1,4 @@
-import { BatchedMesh, BufferGeometry, InstancedMesh, Matrix4, MeshBasicMaterial, Vector3 } from 'three';
+import { BatchedMesh, BufferGeometry, InstancedMesh, Matrix4, MeshBasicMaterial, type ShaderMaterial, Vector3 } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type Entrant, PLAYER_ENTRANT } from '../../src/garage/appearance';
 import { CarFleet } from '../../src/render/cars/CarFleet';
@@ -110,8 +110,33 @@ describe('CarFleet', () => {
     expect(used.every((geometry) => alive.has(geometry))).toBe(true);
     fleet.dispose();
     expect(used.some((geometry) => alive.has(geometry))).toBe(false);
-    expect(freed).toHaveBeenCalledTimes(used.length * 2 - 1);
+    expect(freed).toHaveBeenCalledTimes(new Set(used).size + used.length - 1);
     expect(paintFreed).not.toHaveBeenCalled();
+  });
+
+  it('shares its lights and shadows with other fleets and frees them with the last one', () => {
+    const fleets = [0, 1].map(() => new CarFleet(track, [entrant('lura')], new MeshBasicMaterial()));
+    const [first, second] = fleets.map(({ group }) => group.children.filter((child) => child instanceof InstancedMesh));
+    expect(first).toHaveLength(3);
+    expect(second.map(({ material }) => material)).toEqual(first.map(({ material }) => material));
+    const freed = vi.fn();
+    const shared = new Set(first.flatMap(({ geometry, material }) => [geometry, material as MeshBasicMaterial]));
+    for (const part of shared) (part as BufferGeometry).addEventListener('dispose', freed);
+    fleets[0].dispose();
+    expect(freed).not.toHaveBeenCalled();
+    fleets[1].dispose();
+    expect(freed).toHaveBeenCalledTimes(shared.size);
+  });
+
+  it('does not turn off the headlights of the race when another fleet needs none', () => {
+    const [race, garage] = [0, 1].map(() => new CarFleet(track, [entrant('lura')], new MeshBasicMaterial()));
+    race.setHeadlights(0.7);
+    garage.setHeadlights(0);
+    const lights = ({ group }: CarFleet) => group.children.filter((child) => child instanceof InstancedMesh)[2];
+    expect((lights(race).material as ShaderMaterial).uniforms.power.value).toBe(0.7);
+    expect([lights(race).visible, lights(garage).visible]).toEqual([true, false]);
+    race.dispose();
+    garage.dispose();
   });
 
   it('keeps the vehicles of a race within forty-five thousand triangles', () => {

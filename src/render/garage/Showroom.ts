@@ -35,7 +35,7 @@ const TILT = 0.5;
 const MODEL_RADIUS = 2.75;
 const MODEL_MIDDLE = 0.85;
 const TURN_RATE = 0.55;
-const FIRST_TURN = Math.PI - 0.75;
+const FIRST_TURN = 0.35;
 const PORTRAIT_REACH = 2.55;
 const UPRIGHT = 0;
 
@@ -75,8 +75,9 @@ export class Showroom {
     const wanted = JSON.stringify([entrant.car, { ...entrant.driver, name: '' }]);
     if (wanted === this.shown) return;
     this.shown = wanted;
+    const fleet = new CarFleet(this.track, [entrant], this.paint);
     this.clear();
-    this.fleet = new CarFleet(this.track, [entrant], this.paint);
+    this.fleet = fleet;
     this.fleet.setHeadlights(0);
     this.race = createRace(this.track, { seed: 1, cars: 1, vehicles: [entrant.car.vehicle] });
     this.scene.add(this.fleet.group);

@@ -17,6 +17,7 @@ import { createChoice } from '../choice';
 import { button, element, icon, ICONS, setText } from '../dom';
 import { createPicker, type Picker } from '../picker';
 import { RatingBars } from '../RatingBars';
+import { createScrollArea } from '../scrollArea';
 import { createTabs } from '../tabs';
 
 export interface GarageActions {
@@ -112,17 +113,15 @@ export class GarageScreen {
       element('div', { class: 'garage-about' }, this.name, this.kind, this.trait, this.bars.root),
       this.vehicles.root,
     );
-    const paintPanel = element(
-      'div',
-      { class: 'garage-groups scrolls' },
+    const paintPanel = createScrollArea(
+      'garage-groups',
       this.paint.root,
       this.stripe.root,
       this.stripePaint.root,
       this.trim.root,
     );
-    const driverPanel = element(
-      'div',
-      { class: 'garage-groups scrolls' },
+    const driverPanel = createScrollArea(
+      'garage-groups',
       this.helmet.root,
       this.helmetPaint.root,
       this.helmetAccent.root,

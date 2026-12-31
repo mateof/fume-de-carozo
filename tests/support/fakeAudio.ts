@@ -1,7 +1,17 @@
 import { vi } from 'vitest';
 
-function param(): object {
-  return { setTargetAtTime() {}, setValueAtTime() {}, exponentialRampToValueAtTime() {}, linearRampToValueAtTime() {} };
+export class FakeParam {
+  wanted = 0;
+
+  setTargetAtTime(value: number): void {
+    this.wanted = value;
+  }
+
+  setValueAtTime(): void {}
+
+  exponentialRampToValueAtTime(): void {}
+
+  linearRampToValueAtTime(): void {}
 }
 
 export class FakeAudioContext {
@@ -33,10 +43,10 @@ export class FakeAudioContext {
 }
 
 class FakeNode {
-  readonly gain = param();
-  readonly frequency = param();
-  readonly pan = param();
-  readonly Q = param();
+  readonly gain = new FakeParam();
+  readonly frequency = new FakeParam();
+  readonly pan = new FakeParam();
+  readonly Q = new FakeParam();
 
   constructor(private readonly context: FakeAudioContext) {}
 

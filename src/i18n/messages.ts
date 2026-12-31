@@ -171,7 +171,7 @@ const gl = {
   gust: 'Refacho',
   onlyUsual: 'Só contan para as marcas a hora e o ceo habituais.',
   notUsual: 'Esta carreira non conta para as marcas.',
-  unrecorded: 'Sen marcas: non era a hora ou o ceo habitual.',
+  unrecorded: 'Sen marcas: só contan a hora e o ceo habituais, non ao chou.',
   noWebgl: 'Este navegador non pode debuxar o xogo: fai falta WebGL 2.',
 };
 
@@ -346,7 +346,7 @@ const es: Messages = {
   gust: 'Ráfaga',
   onlyUsual: 'Solo cuentan para las marcas la hora y el cielo habituales.',
   notUsual: 'Esta carrera no cuenta para las marcas.',
-  unrecorded: 'Sin marcas: no era la hora o el cielo habitual.',
+  unrecorded: 'Sin marcas: solo cuentan la hora y el cielo habituales, no al azar.',
   noWebgl: 'Este navegador no puede dibujar el juego: hace falta WebGL 2.',
 };
 
@@ -518,7 +518,7 @@ const en: Messages = {
   gust: 'Gust',
   onlyUsual: 'Only the usual time and sky count for best times.',
   notUsual: 'This race does not count for best times.',
-  unrecorded: 'No best times: not the usual time or sky.',
+  unrecorded: 'No best times: only the usual time and sky count, not random ones.',
   noWebgl: 'This browser cannot draw the game: it needs WebGL 2.',
 };
 

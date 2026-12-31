@@ -63,17 +63,17 @@ void main() {
   float clouds = texture2D(noiseMap, vWorld.xz * 0.018 + ripple * 0.004 + moving * 0.004 + vSeed * 0.3).r;
   float across = vUv.x * 0.8 + vUv.y * 0.6;
   float along = vUv.y * 0.8 - vUv.x * 0.6;
-  vec3 color = skyColor * vec3(0.72, 0.95, 1.12) * mix(0.12, 0.8, smoothstep(-0.9, 1.0, across + (clouds - 0.5) * 1.6 + ripple * 0.08));
+  float brightness = dot(skyColor, vec3(0.2126, 0.7152, 0.0722));
+  vec3 water = mix(vec3(brightness), skyColor, 0.15) * vec3(0.62, 1.0, 1.42) / (1.0 + 0.6 * brightness);
+  vec3 color = water * (0.85 + 0.5 * smoothstep(0.35, 0.65, clouds) + ripple * 0.03);
   float glare = 1.0 - smoothstep(0.0, 0.17, abs(across - 0.34 + ripple * 0.05));
   glare += (1.0 - smoothstep(0.0, 0.06, abs(across - 0.02 + ripple * 0.04))) * 0.7;
   glare *= 1.0 - smoothstep(0.25, 0.7, abs(along + 0.08 * sin(vSeed * 3.0)));
-  color = mix(color, rimColor, glare * smoothstep(0.08, 0.25, depth) * 0.6);
+  color = mix(color, rimColor, glare * smoothstep(0.08, 0.25, depth) * 0.35);
   float rings = dropRing(vUv, 0.0) + dropRing(vUv, 0.27) + dropRing(vUv, 0.51) + dropRing(vUv, 0.78);
   color = mix(color, rimColor, min(rings, 1.0) * 0.6);
-  float lip = 0.02 + 0.045 * smoothstep(0.1, 1.0, sin(angle * 2.0 - vSeed) * 0.6 + sin(angle * 3.0 + vSeed * 2.0) * 0.5);
-  float shine = 0.45 + 0.5 * smoothstep(-0.7, 0.5, sin(angle * 2.0 - vSeed + 0.4));
-  color = mix(color, rimColor, (1.0 - smoothstep(lip, lip + 0.03, depth)) * shine);
-  float bank = 1.0 - smoothstep(0.0, 0.014, depth);
+  color = mix(color, rimColor, 1.0 - smoothstep(0.045, 0.07, depth));
+  float bank = 1.0 - smoothstep(0.012, 0.024, depth);
   color = mix(color, vec3(0.004, 0.008, 0.011), bank);
   gl_FragColor = vec4(color, shape * 0.97);
   #include <tonemapping_fragment>
