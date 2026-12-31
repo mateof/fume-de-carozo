@@ -25,6 +25,10 @@ export interface PlaceOptions {
   glow?: number;
 }
 
+const BOX_FACES = ['right', 'left', 'top', 'bottom', 'front', 'back'] as const;
+
+export type BoxFace = (typeof BOX_FACES)[number];
+
 export type Outline = readonly (readonly [x: number, z: number])[];
 
 const UP = new Vector3(0, 1, 0);
@@ -59,6 +63,13 @@ export class ShapeBuilder {
 
   box(size: [number, number, number], color: number, options?: PlaceOptions): this {
     return this.add(new BoxGeometry(...size), color, options);
+  }
+
+  openBox(size: [number, number, number], faces: readonly BoxFace[], color: number, options?: PlaceOptions): this {
+    const geometry = new BoxGeometry(...size);
+    const corners = [...(geometry.index?.array ?? [])];
+    geometry.setIndex(corners.filter((_, index) => faces.includes(BOX_FACES[Math.floor(index / 6)])));
+    return this.add(geometry, color, options);
   }
 
   cylinder(top: number, bottom: number, height: number, sides: number, color: number, options?: PlaceOptions): this {

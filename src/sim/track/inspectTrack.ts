@@ -109,7 +109,8 @@ function isStraight({ samples, spacing }: Road, from: number, to: number, curvat
 function inspectJumpLane(track: Track): string[] {
   const { ramps, oils, puddles, patches, crates, obstacles, shortcut } = track.definition;
   const { gap } = shortcut;
-  const isJump = (distance: number): boolean => distance > 0 && distance < gap.to + LANDING_LENGTH;
+  const landed = gap.to + LANDING_LENGTH;
+  const isJump = (distance: number): boolean => distance > 0 && distance < landed;
   const spots: { road: RoadName; distance: number; lateral: number; reach: number }[] = [
     ...[...oils, ...puddles].map((item) => ({ ...item, reach: item.radius })),
     ...ramps.filter(({ distance, length }) => distance + length !== gap.from).map((item) => ({ ...item, reach: item.width / 2 })),
@@ -123,7 +124,7 @@ function inspectJumpLane(track: Track): string[] {
     const inTheWay = isJump(place.distance) && Math.abs(place.lateral) < halfWidth + reach;
     return inTheWay ? [`has something in the way of the jump at ${distance} m`] : [];
   });
-  if (patches.some(({ road, from }) => road === 'shortcut' && isJump(from))) faults.push('has a patch in the way of the jump');
+  if (patches.some(({ road, from, to }) => road === 'shortcut' && from < landed && to > 0)) faults.push('has a patch in the way of the jump');
   return faults;
 }
 

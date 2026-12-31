@@ -2400,6 +2400,32 @@ kbd {
   }
 }
 
+@container stage (max-height: 24rem) and (orientation: landscape) {
+  .course {
+    padding-block: 0.4rem;
+  }
+
+  .course-body {
+    gap: 0.35rem 0.9rem;
+  }
+
+  .course-name h2 {
+    font-size: 1.1rem;
+  }
+
+  .course-name,
+  .course-note {
+    font-size: 0.8rem;
+    line-height: 1.2;
+  }
+
+  .course-start .primary {
+    min-height: 2.75rem;
+    padding-block: 0.3rem;
+    font-size: 1.4rem;
+  }
+}
+
 @container stage (max-height: 32rem) and (max-width: 40rem) and (orientation: landscape) {
   .skies .choice-row {
     grid-template-columns: repeat(3, minmax(0, 1fr));

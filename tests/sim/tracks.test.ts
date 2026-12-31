@@ -110,6 +110,7 @@ describe('inspectTrack', () => {
     ['a crate where cars land', { crates: [{ road: 'shortcut', distance: 130, lateral: 1 }] }, /way of the jump/],
     ['something of the road in the way of the jump', { oils: [{ ...oils[0], distance: shortcut.leavesAt + 12, lateral: 0 }] }, /way of the jump/],
     ['a patch in the run-up', { patches: [{ ...dirt, road: 'shortcut', from: 10, to: 40, width: 9 }] }, /patch in the way of the jump/],
+    ['ice from the very start of the shortcut', { patches: [{ kind: 'ice', road: 'shortcut', from: 0, to: 40, lateral: 0, width: 9 }] }, /patch in the way of the jump/],
     ['something off the road', { crates: [{ ...crates[0], lateral: 12 }] }, /off the road/],
     ['something past the end of the road', { crates: [{ ...crates[0], distance: lap + 3 }] }, /off the road/],
     ['a ramp past the end of the road', { ramps: [jump, { ...ramps[0], road: 'shortcut', distance: 165 }] }, /ramp past the end/],

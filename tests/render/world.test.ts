@@ -1,11 +1,14 @@
-import { BufferGeometry, InstancedMesh, type Material, Matrix4, Mesh, type Object3D, Points, type ShaderMaterial, Texture } from 'three';
+import { BufferGeometry, InstancedMesh, type Material, Matrix4, Mesh, type Object3D, Points, type ShaderMaterial, Texture, Vector3 } from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { HAS_DUNES } from '../../src/atmosphere/choices';
 import { atmosphereOf } from '../../src/render/atmosphere/looks';
 import { createSurfaceUniforms } from '../../src/render/atmosphere/surface';
 import { createSolidMaterial, createSolidUniforms } from '../../src/render/core/solidMaterial';
 import { type SharedLooks, World } from '../../src/render/world/World';
+import { Landscape } from '../../src/render/world/landscape';
+import { terraceWall } from '../../src/render/world/shapes/terraces';
 import { createSurges } from '../../src/render/world/surges';
+import { WORLD_PLANS } from '../../src/render/world/worlds';
 import { wrap } from '../../src/sim/math';
 import { createRace } from '../../src/sim/race';
 import { buildTrack } from '../../src/sim/track/buildTrack';
@@ -133,4 +136,26 @@ it('advances step by step and frees what it had built when it is abandoned', () 
   steps.return(undefined as never);
   expect(freed.mock.calls.length).toBeGreaterThan(3);
   freed.mockRestore();
+});
+
+it('turns the stone of every wall of Socalcos towards the lower ground', () => {
+  const track = buildTrack(TRACKS.socalcos);
+  const { group } = World.build(track, createLooks());
+  const landscape = new Landscape(track, WORLD_PLANS.socalcos.relief);
+  const corners = terraceWall(2.5).getAttribute('position').count;
+  const matrix = new Matrix4();
+  const fronts: number[] = [];
+  group.traverse((item) => {
+    if (!(item instanceof InstancedMesh) || item.geometry.getAttribute('position').count !== corners) return;
+    for (let index = 0; index < item.count; index++) {
+      item.getMatrixAt(index, matrix);
+      const heightAt = (out: number): number => {
+        const { x, z } = new Vector3(0, 0, out).applyMatrix4(matrix);
+        return landscape.height(x, z);
+      };
+      fronts.push(heightAt(-0.6) - heightAt(0.6));
+    }
+  });
+  expect(fronts.length).toBeGreaterThan(1000);
+  expect(Math.min(...fronts)).toBeGreaterThan(0);
 });

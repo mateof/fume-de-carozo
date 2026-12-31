@@ -29,6 +29,7 @@ const RAVINE = { x0: -53.5, x1: -6.5, z0: -400, z1: -30 };
 const RIVER = { from: 146, to: 214 };
 const JUMP_Z = -76;
 const TERRACE = { first: 6.5, width: 8, step: 2.5, count: 5 };
+const TERRACE_CHUNK = 60;
 const SUMMIT = TERRACE.first + TERRACE.width * TERRACE.count;
 const SNAP = 3.2;
 const LOWEST = 1.3;
@@ -138,10 +139,11 @@ function contour(track: Track, landscape: Landscape, out: number): Spot[] {
   return spots.map((spot) => ({ ...spot, y: landscape.height(spot.x, spot.z) }));
 }
 
-function wallAt(landscape: Landscape, { x, z, turn = 0 }: Spot): { top: number; drop: number } {
+function wallAt(landscape: Landscape, { x, z, turn = 0 }: Spot): { top: number; drop: number; facing: number } {
   const [acrossX, acrossZ] = [Math.sin(turn) * 0.6, Math.cos(turn) * 0.6];
   const sides = [-1, 1].map((side) => landscape.height(x + acrossX * side, z + acrossZ * side));
-  return { top: Math.max(...sides), drop: Math.abs(sides[0] - sides[1]) };
+  const [behind, ahead] = sides;
+  return { top: Math.max(behind, ahead), drop: Math.abs(behind - ahead), facing: behind < ahead ? turn + Math.PI : turn };
 }
 
 function* addTerraces(group: Group, track: Track, landscape: Landscape, material: Material, taken: Spot[]): Generator<void, void> {
@@ -151,8 +153,10 @@ function* addTerraces(group: Group, track: Track, landscape: Landscape, material
   for (let terrace = 0; terrace < TERRACE.count; terrace++) {
     const wall = TERRACE.first + terrace * TERRACE.width;
     for (const spot of contour(track, landscape, wall)) {
-      const { top, drop } = wallAt(landscape, spot);
-      if (drop > 0.7 && isRoomFor(landscape, spot, 5) && isFree(taken, spot, 6)) walls.push({ ...spot, y: top - TERRACE.step });
+      const { top, drop, facing } = wallAt(landscape, spot);
+      if (drop > 0.7 && isRoomFor(landscape, spot, 5) && isFree(taken, spot, 6)) {
+        walls.push({ ...spot, y: top - TERRACE.step, turn: facing });
+      }
     }
     yield;
     for (const row of VINES_AT) {
@@ -165,10 +169,10 @@ function* addTerraces(group: Group, track: Track, landscape: Landscape, material
       yield;
     }
   }
-  group.add(placeInChunks(terraceWall(TERRACE.step), material, walls));
+  group.add(placeInChunks(terraceWall(TERRACE.step), material, walls, false, TERRACE_CHUNK));
   yield;
   for (const [index, spots] of split(vines, 3).entries()) {
-    group.add(placeInChunks(vineRow(3 + index), material, spots, false));
+    group.add(placeInChunks(vineRow(3 + index), material, spots, false, TERRACE_CHUNK));
     yield;
   }
   group.add(placeInChunks(roseBush(), material, roses, false));

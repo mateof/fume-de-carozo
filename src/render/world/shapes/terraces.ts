@@ -1,7 +1,7 @@
 import { type BufferGeometry, Vector3 } from 'three';
 import { nextRandom } from '../../../sim/random';
 import { PALETTE } from '../../core/palette';
-import { ShapeBuilder } from '../../core/ShapeBuilder';
+import { type BoxFace, ShapeBuilder } from '../../core/ShapeBuilder';
 
 const SCHIST = [0x7f8080, 0x949389, 0x636668];
 const COPING = 0xc2c0b4;
@@ -11,14 +11,16 @@ const ROSE = 0xf2b8c0;
 const GRAPE = 0x5a2f6e;
 const IRON = 0x3a4347;
 
+const BUSH_FACES: readonly BoxFace[] = ['top', 'front', 'back', 'right', 'left'];
+
 export const VINE_ROW = 6;
 
 export function vineRow(seed: number): BufferGeometry {
   const random = { seed };
   const builder = new ShapeBuilder();
-  for (const x of [-VINE_ROW / 2 + 0.4, 0.2]) builder.box([0.12, 1.7, 0.12], 0x8a7658, { at: [x, 0.6, 0] });
+  for (const x of [-VINE_ROW / 2 + 0.4, 0.2]) builder.openBox([0.12, 1.7, 0.12], ['front', 'back'], 0x8a7658, { at: [x, 0.6, 0] });
   for (let i = 0; i < 3; i++) {
-    builder.box([2.1, 0.8 + nextRandom(random) * 0.4, 1.15], VINE[(i + seed) % VINE.length], {
+    builder.openBox([2.1, 0.8 + nextRandom(random) * 0.4, 1.15], BUSH_FACES, VINE[(i + seed) % VINE.length], {
       at: [-2 + i * 2, 1.05 + nextRandom(random) * 0.2, 0],
       turn: [nextRandom(random) * 0.6 - 0.3, nextRandom(random) * 0.2 - 0.1, nextRandom(random) * 0.16 - 0.08],
     });
@@ -29,19 +31,19 @@ export function vineRow(seed: number): BufferGeometry {
 export function terraceWall(height: number): BufferGeometry {
   const random = { seed: 9 };
   const builder = new ShapeBuilder();
-  builder.box([6.6, height + 1, 0.9], SCHIST[2], { at: [0, height / 2 - 0.5, 0] });
+  builder.openBox([6.6, height + 1, 0.9], ['front', 'back', 'right', 'left'], SCHIST[2], { at: [0, height / 2 - 0.5, 0] });
   const courses = 2;
   for (let course = 0; course < courses; course++) {
     const tall = height / courses;
     for (let i = 0; i < 3; i++) {
       const wide = 1.7 + nextRandom(random) * 0.45;
-      builder.box([wide, tall * 0.84, 1.1 + nextRandom(random) * 0.14], SCHIST[(i + course) % 2], {
+      builder.openBox([wide, tall * 0.84, 1.1 + nextRandom(random) * 0.14], ['front'], SCHIST[(i + course) % 2], {
         at: [-2.1 + i * 2.1 + (course % 2) * 0.35, tall * (course + 0.5), 0],
       });
     }
   }
   for (let i = 0; i < 4; i++) {
-    builder.box([1.56, 0.3 + nextRandom(random) * 0.16, 1.5], COPING, { at: [-2.4 + i * 1.6, height + 0.1, 0] });
+    builder.openBox([1.56, 0.3 + nextRandom(random) * 0.16, 1.5], ['top', 'front', 'back'], COPING, { at: [-2.4 + i * 1.6, height + 0.1, 0] });
   }
   return builder.build();
 }

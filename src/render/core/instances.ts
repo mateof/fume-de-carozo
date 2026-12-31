@@ -34,10 +34,16 @@ export function placeInstances(
 
 const CHUNK_SIZE = 120;
 
-export function placeInChunks(geometry: BufferGeometry, material: Material, spots: Spot[], castShadow = true): Group {
+export function placeInChunks(
+  geometry: BufferGeometry,
+  material: Material,
+  spots: Spot[],
+  castShadow = true,
+  chunkSize = CHUNK_SIZE,
+): Group {
   const chunks = new Map<string, Spot[]>();
   for (const spot of spots) {
-    const key = `${Math.floor(spot.x / CHUNK_SIZE)}:${Math.floor(spot.z / CHUNK_SIZE)}`;
+    const key = `${Math.floor(spot.x / chunkSize)}:${Math.floor(spot.z / chunkSize)}`;
     const chunk = chunks.get(key);
     if (chunk) chunk.push(spot);
     else chunks.set(key, [spot]);
