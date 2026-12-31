@@ -3,13 +3,18 @@ import { buildTrack } from '../../src/sim/track/buildTrack';
 import { TRACKS } from '../../src/sim/track/catalog';
 import { VEHICLE_SPECS, VEHICLES, type VehicleId } from '../../src/sim/vehicles';
 import { WEATHERS } from '../../src/sim/weather';
-import { PILOTS, raceAlone } from './measure';
+import { MOST_ON_ONE_TRACK, MOST_OVER_THE_SEASON, PILOTS, raceAlone } from './measure';
 
 const SEEDS = (process.argv[2] ?? '1,2,3').split(',').map(Number);
 const TIME_PER_TOP_SPEED = 1.1;
 
 function mean(values: number[]): number {
   return values.reduce((sum, value) => sum + value, 0) / values.length;
+}
+
+function verdict(spread: number, most: number): string {
+  const limit = `${(most * 100).toFixed(0)} %`;
+  return spread < most * 100 ? `within ${limit}` : `OVER ${limit}`;
 }
 
 function percent(share: number): string {
@@ -44,7 +49,7 @@ function measurePilot(pilot: keyof typeof PILOTS): Record<string, string | numbe
       });
     }
     const spread = spreadOf([...relative.values()].map((shares) => shares.slice(raced)));
-    console.log(`${pilot} driver on ${definition.id}, best to worst ${spread.toFixed(2)} %`);
+    console.log(`${pilot} driver on ${definition.id}, best to worst ${spread.toFixed(2)} %, ${verdict(spread, MOST_ON_ONE_TRACK)}`);
   }
   return VEHICLES.map((vehicle) => {
     const share = mean(relative.get(vehicle)!);
@@ -64,6 +69,6 @@ function measurePilot(pilot: keyof typeof PILOTS): Record<string, string | numbe
 for (const pilot of Object.keys(PILOTS) as (keyof typeof PILOTS)[]) {
   const table = measurePilot(pilot);
   const spread = Number(table[table.length - 1]['mean %']) - Number(table[0]['mean %']);
-  console.log(`\n${pilot} driver, best to worst ${spread.toFixed(2)} %`);
+  console.log(`\n${pilot} driver, best to worst ${spread.toFixed(2)} % over the season, ${verdict(spread, MOST_OVER_THE_SEASON)}`);
   console.table(table);
 }

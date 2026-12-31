@@ -4,6 +4,8 @@ import { placeOnRoad, placeOnShortcut, pointAt } from '../../sim/track/locate';
 import type { Road, Track } from '../../sim/track/types';
 import { linearColor, PALETTE } from '../core/palette';
 
+export const RAILS = 'rails';
+
 const WALL_HEIGHT = 0.62;
 const WALL_WIDTH = 0.42;
 const TUBE_RISE = 0.2;
@@ -96,6 +98,7 @@ export function createRails(track: Track, material: Material): Mesh {
   geometry.setAttribute('glow', new Float32BufferAttribute(strip.glows, 1));
   geometry.computeVertexNormals();
   const mesh = new Mesh(geometry, material);
+  mesh.name = RAILS;
   mesh.receiveShadow = true;
   return mesh;
 }

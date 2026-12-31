@@ -58,6 +58,7 @@ const NORTH_COAST: readonly (readonly [x: number, z: number])[] = [
   [-110, -170],
   [400, -178],
 ];
+const ROCK_REACH = 3.3;
 const SEA_FOAM = linearColor(0xdfeae6, 0.9);
 const FURNA = { x0: -118, x1: -71, z0: 41, z1: 220 };
 const JUMP = { x0: -124, x1: -62, z0: 90, z1: 124 };
@@ -100,7 +101,7 @@ function isUnderTheJump({ shortcut }: Track, x: number, z: number): boolean {
   return shortcut.samples.some((sample) => Math.hypot(sample.x - x, sample.z - z) < sample.halfWidth + 6);
 }
 
-function addGranite(group: Group, track: Track, landscape: Landscape, material: Material): void {
+function* addGranite(group: Group, track: Track, landscape: Landscape, material: Material): Generator<void, void> {
   const coast = scatter(landscape, AREA, {
     tries: 5200,
     seed: 7,
@@ -110,13 +111,16 @@ function addGranite(group: Group, track: Track, landscape: Landscape, material: 
       return clearance > 3.4 && clearance < 70 && shore > -9 && shore < 7 && landscape.wildness(x, z) > 0.4 && !isUnderTheJump(track, x, z);
     },
   }).map((spot) => ({ ...spot, y: Math.max(spot.y, -0.7), scale: (spot.scale ?? 1) * (landscape.shore(spot.x, spot.z) < 0 ? 1.55 : 1.15) }));
+  yield;
   const inland = scatter(landscape, AREA, {
     tries: 1700,
     seed: 31,
     spacing: 9,
     accepts: (x, z, clearance) => clearance > 4 && clearance < 60 && landscape.shore(x, z) > 9 && landscape.wildness(x, z) > 0.7,
   });
-  split([...coast, ...inland], 3).forEach((spots, index) => group.add(placeInChunks(rosyGranite(5 + index * 8), material, spots)));
+  yield;
+  const besideRoad = [...coast, ...inland].filter(({ x, z, scale = 1 }) => landscape.proximity(x, z).clearance > ROCK_REACH * scale);
+  split(besideRoad, 3).forEach((spots, index) => group.add(placeInChunks(rosyGranite(5 + index * 8), material, spots)));
 }
 
 function addHeath(group: Group, landscape: Landscape, material: Material): void {
@@ -134,7 +138,7 @@ function addHeath(group: Group, landscape: Landscape, material: Material): void 
   group.add(placeInChunks(gorseBush(17), material, gorse, false));
 }
 
-function addVillage(group: Group, landscape: Landscape, material: Material): void {
+function* addVillage(group: Group, landscape: Landscape, material: Material): Generator<void, void> {
   const homes = scatter(landscape, { x: 92, z: -120, width: 270, depth: 236 }, {
     tries: 2600,
     seed: 78,
@@ -144,6 +148,7 @@ function addVillage(group: Group, landscape: Landscape, material: Material): voi
   }).map((spot) => facingRoad(landscape, spot));
   const kinds = [house(2, 0xd9dcd2, 0x9c4a33), house(1, 0xb9cbd0, 0x8a3d2b), house(2, 0xd8b56a, 0x8a3d2b), house(2, 0x7fa3a8, 0x6f3426)];
   split(homes, kinds.length).forEach((spots, index) => group.add(placeInChunks(kinds[index], material, spots)));
+  yield;
   const granaries = scatter(landscape, AREA, {
     tries: 900,
     seed: 44,
@@ -236,7 +241,7 @@ function addGuardStones(group: Group, track: Track, landscape: Landscape, materi
 function adapt(look: Atmosphere): Atmosphere {
   const rough = { ...look, foam: Math.max(look.foam, 0.6), seaCrest: look.seaCrest.clone().lerp(SEA_FOAM, 0.3 * look.airlight) };
   if (look.sand === 0) return rough;
-  return { ...rough, foam: 1.4, sand: 0, wet: 0.45, flakes: 'foam', spray: linearColor(0x9fc3c4, 0.5), sprayShare: 0.6 };
+  return { ...rough, foam: 1.4, wet: 0.45, flakes: 'foam', spray: linearColor(0x9fc3c4, 0.5), sprayShare: 0.6 };
 }
 
 export const estradaDoCaboWorld: WorldPlan = {
@@ -254,11 +259,15 @@ export const estradaDoCaboWorld: WorldPlan = {
   road: { asphalt: 0x424b52, stone: 0x86786f, grass: 0x56684a, dirt: 0x8a6a4c },
   lamps: { every: 62, built: 0xffa64a, wild: 0xffd29a, wildShare: 1 },
   beam: null,
-  decorate: ({ group, track, landscape, solid }) => {
-    addGranite(group, track, landscape, solid);
+  *decorate({ group, track, landscape, solid }) {
+    yield* addGranite(group, track, landscape, solid);
+    yield;
     addHeath(group, landscape, solid);
-    addVillage(group, landscape, solid);
+    yield;
+    yield* addVillage(group, landscape, solid);
+    yield;
     addHarbour(group, landscape, solid);
+    yield;
     addCape(group, landscape, solid);
     addGuardStones(group, track, landscape, solid);
     return addTurbines(group, landscape, solid);

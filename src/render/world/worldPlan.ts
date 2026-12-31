@@ -54,6 +54,6 @@ export interface WorldPlan {
   road: RoadLook;
   lamps: LampLook;
   beam: { x: number; z: number; rise: number } | null;
-  decorate(decoration: Decoration): Moving[];
+  decorate(decoration: Decoration): Generator<void, Moving[]>;
   adapt?(atmosphere: Atmosphere): Atmosphere;
 }

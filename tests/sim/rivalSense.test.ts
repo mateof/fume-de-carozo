@@ -1,15 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { createDriver, decideInput } from '../../src/sim/ai/driver';
-import { paceRoutes } from '../../src/sim/ai/drivingLine';
+import { buildRoutes, paceRoutes, type Routes } from '../../src/sim/ai/drivingLine';
 import { paceField } from '../../src/sim/ai/field';
 import { skillFor } from '../../src/sim/ai/skill';
 import { handlingOf } from '../../src/sim/handling';
 import { createRace, stepRace } from '../../src/sim/race';
-import type { PuddleDefinition } from '../../src/sim/track/types';
+import { buildTrack } from '../../src/sim/track/buildTrack';
+import { type MovingObstacle, type PuddleDefinition, TRACK_IDS } from '../../src/sim/track/types';
+import { DT } from '../../src/sim/tuning';
 import type { CarInput } from '../../src/sim/types';
+import { speedOf } from '../../src/sim/vehicle';
 import { VEHICLES, type VehicleId } from '../../src/sim/vehicles';
 import type { WeatherId } from '../../src/sim/weather';
-import { putCar, routes, startedRace, track } from './helpers';
+import { courseOf, putCar, routes, startedRace, track } from './helpers';
 
 const EXPERT = { ...skillFor(1), wander: 0 };
 
@@ -49,6 +52,82 @@ describe('rivals', () => {
     };
     expect(decided([]).brake).toBe(0);
     expect(decided([{ road: 'main', distance: 700, lateral: 0, radius: 12 }]).brake).toBeGreaterThan(0);
+  });
+});
+
+describe('rivals on the other tracks', () => {
+  const cabo = courseOf('estrada-do-cabo');
+  const estate = courseOf('bertoa');
+
+  function allowedSpeed({ track: on, routes: way }: typeof cabo, distance: number, time: number): number {
+    const race = startedRace(1, 1, { weather: 'clear' }, on);
+    race.tick = Math.round(time / DT);
+    const lines = paceRoutes(way, handlingOf('lura', 'clear'));
+    putCar(race.cars[0], distance, 0, 40, 0, on.main);
+    for (let speed = 60; speed > 5; speed -= 0.5) {
+      race.cars[0].vx *= speed / Math.max(speedOf(race.cars[0]), 0.1);
+      race.cars[0].vz *= speed / Math.max(speedOf(race.cars[0]), 0.1);
+      if (decideInput(on, lines, race, createDriver({ ...EXPERT }, 1), 0).throttle > 0) return speed;
+    }
+    return 0;
+  }
+
+  function slowsForTheSurge(course: typeof cabo, distance: number): boolean {
+    const { period, phase, wet } = course.track.definition.patches[0].tide!;
+    const strike = (1 - phase) * period;
+    return allowedSpeed(course, distance, strike + wet * 0.2) < allowedSpeed(course, distance, strike - wet);
+  }
+
+  it('slow down for a surge that will be on the road when they arrive, also just past the finish line', () => {
+    const [surge] = cabo.track.definition.patches;
+    expect(slowsForTheSurge(cabo, surge.from + 6)).toBe(true);
+    const moved = { ...surge, from: 4, to: 40, lateral: 0, width: 24 };
+    const line = buildTrack({ ...cabo.track.definition, patches: [moved] });
+    const course = { track: line, routes: buildRoutes(line) };
+    expect(slowsForTheSurge(course, line.main.length - 6)).toBe(true);
+    expect(slowsForTheSurge(course, 90)).toBe(false);
+  });
+
+  it('pass in front of the truck on the side that its trailer leaves free', () => {
+    const truck = estate.track.definition.obstacles.find(({ kind }) => kind === 'truck') as MovingObstacle;
+    const lines = paceRoutes(estate.routes, handlingOf('lura', 'clear'));
+    const besides = lines.main.points.filter(({ roadDistance }) => Math.abs(roadDistance - truck.distance) < 6);
+    const race = startedRace(1, 1, { weather: 'clear' }, estate.track);
+    const secondsAway = 0.6;
+    race.tick = Math.round(((1.5 - truck.phase) * truck.period - secondsAway) / DT);
+    putCar(race.cars[0], truck.distance - secondsAway * 40, truck.toLateral, 40, 0, estate.track.main);
+    const driver = createDriver(EXPERT, 1);
+    decideInput(estate.track, lines, race, driver, 0);
+    for (const { lateral } of besides) expect(lateral).toBeGreaterThan(truck.toLateral + truck.radius);
+    const shifted = { ...lines, main: { ...lines.main, points: lines.main.points.map((point) => ({ ...point, lateral: truck.toLateral - 2 })) } };
+    decideInput(estate.track, shifted, race, driver, 0);
+    expect(driver.offset).toBeGreaterThan(0);
+  });
+
+  it('take the corners of a dirt road more slowly than the same corners on asphalt', () => {
+    const paved = buildTrack({ ...estate.track.definition, patches: [] });
+    const pace = (routesOfTrack: Routes): number[] => {
+      const [{ from, to }] = estate.track.definition.patches;
+      const { points } = paceRoutes(routesOfTrack, handlingOf('lura', 'clear')).main;
+      return points.filter(({ roadDistance }) => roadDistance > from && roadDistance < to).map(({ speed }) => speed);
+    };
+    expect(Math.min(...pace(estate.routes))).toBeLessThan(Math.min(...pace(buildRoutes(paved))) - 1);
+  });
+});
+
+describe('the turbo that rivals keep for the jump', () => {
+  it.each(TRACK_IDS)('is enough to take the shortcut of %s in every lap', (id) => {
+    const course = courseOf(id);
+    const driver = createDriver({ ...EXPERT, shortcut: 1 }, 3);
+    const race = createRace(course.track, { seed: 3, cars: 1, vehicles: ['horreo'], weather: 'clear' });
+    const lines = paceRoutes(course.routes, handlingOf('horreo', 'clear'));
+    const jumped = new Set<number>();
+    while (race.phase !== 'finished') {
+      stepRace(course.track, race, [decideInput(course.track, lines, race, driver, 0)]);
+      const [{ place, lap }] = race.cars;
+      if (place.road === 'shortcut' && place.distance > course.track.definition.shortcut.gap.to) jumped.add(lap);
+    }
+    expect(jumped.size).toBe(3);
   });
 });
 

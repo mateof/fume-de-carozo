@@ -1,16 +1,14 @@
-import { type Conditions, type HourChoice, isUsual, type SkyChoice } from '../atmosphere/choices';
+import { type Conditions, HAS_DUNES, type HourChoice, isUsual, type SkyChoice } from '../atmosphere/choices';
 import type { Messages } from '../i18n/messages';
 import type { TrackId } from '../sim/track/types';
 import type { WeatherId } from '../sim/weather';
-
-const TRACKS_WITH_DUNES: readonly TrackId[] = ['peirao-vello'];
 
 function lowerFirst(text: string): string {
   return text.charAt(0).toLowerCase() + text.slice(1);
 }
 
 export function skyTexts(messages: Messages, track: TrackId): Record<WeatherId, string> {
-  return { ...messages, wind: TRACKS_WITH_DUNES.includes(track) ? messages.sandyWind : messages.wind };
+  return { ...messages, wind: HAS_DUNES[track] ? messages.sandyWind : messages.wind };
 }
 
 export function conditionsText(

@@ -182,6 +182,40 @@ export function parseProfile(text: string | null, language: Language): Profile {
   return profile;
 }
 
+interface Leftovers {
+  blocks: Record<string, unknown>;
+  settings: Record<string, unknown>;
+  records: Record<string, unknown>;
+}
+
+const LARGEST_LEFTOVER = 20_000;
+
+function leftoversOf(text: string | null, known: Profile): Leftovers {
+  let room = LARGEST_LEFTOVER;
+  const unknownIn = (block: unknown, keys: readonly string[]): Record<string, unknown> =>
+    Object.fromEntries(
+      Object.entries(isObject(block) && !Array.isArray(block) ? block : {}).filter(([key, value]) => {
+        if (keys.includes(key)) return false;
+        const size = key.length + JSON.stringify(value).length;
+        if (size > room) return false;
+        room -= size;
+        return true;
+      }),
+    );
+  let saved: unknown = null;
+  try {
+    saved = JSON.parse(text ?? 'null');
+  } catch {
+    saved = null;
+  }
+  const { settings, records } = isObject(saved) ? saved : {};
+  return {
+    records: unknownIn(records, [...TRACK_IDS, ...DIFFICULTIES]),
+    settings: unknownIn(settings, Object.keys(known.settings)),
+    blocks: unknownIn(saved, Object.keys(known)),
+  };
+}
+
 function browserStore(): KeyValueStore | null {
   try {
     return window.localStorage;
@@ -192,12 +226,15 @@ function browserStore(): KeyValueStore | null {
 
 export class ProfileStore {
   readonly profile: Profile;
+  private readonly leftovers: Leftovers;
 
   constructor(
     language: Language,
     private readonly store: KeyValueStore | null = browserStore(),
   ) {
-    this.profile = parseProfile(this.read(), language);
+    const text = this.read();
+    this.profile = parseProfile(text, language);
+    this.leftovers = leftoversOf(text, this.profile);
   }
 
   private read(): string | null {
@@ -210,8 +247,15 @@ export class ProfileStore {
 
   save(): boolean {
     if (!this.store) return false;
+    const { blocks, settings, records } = this.leftovers;
+    const whole = {
+      ...blocks,
+      ...this.profile,
+      settings: { ...settings, ...this.profile.settings },
+      records: { ...records, ...this.profile.records },
+    };
     try {
-      this.store.setItem(STORAGE_KEY, JSON.stringify(this.profile));
+      this.store.setItem(STORAGE_KEY, JSON.stringify(whole));
       return true;
     } catch {
       return false;

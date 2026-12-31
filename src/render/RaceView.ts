@@ -265,10 +265,11 @@ export class RaceView {
     this.applied = '';
     this.fleet.changeTrack(track);
     this.resetEffects();
+    previous.dispose();
     try {
       this.renderer.compile(this.scene, this.rig.camera);
-    } finally {
-      previous.dispose();
+    } catch (error) {
+      console.warn('The track will be compiled as it is drawn', error);
     }
   }
 

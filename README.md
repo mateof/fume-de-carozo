@@ -93,7 +93,7 @@ npm run check
 
 1. Escribe a definición en `src/sim/track/` (puntos do trazado, portas, atallo, perigos e terreos) e engádea a `TRACK_IDS` e a `TRACKS`.
 2. Escribe o seu mundo en `src/render/world/worlds/`: relevo, cores, farois e adornos.
-3. Dálle hora e ceo habituais en `src/atmosphere/choices.ts`, e nome e lugar en `src/i18n/tracks.ts`.
+3. Dálle hora e ceo habituais en `src/atmosphere/choices.ts`, di alí se ten dunas, e nome e lugar en `src/i18n/tracks.ts`.
 4. Con `npm run dev`, abre `/tools/tracks/`: ensina o mapa, a curvatura, a velocidade e as regras que incumpre. `npm run balance` compara os vehículos.
 
 Os tests percorren todas as pistas do catálogo.
@@ -193,7 +193,7 @@ npm run check
 
 1. Escribe la definición en `src/sim/track/` (puntos del trazado, puertas, atajo, peligros y terrenos) y añádela a `TRACK_IDS` y a `TRACKS`.
 2. Escribe su mundo en `src/render/world/worlds/`: relieve, colores, farolas y adornos.
-3. Dale hora y cielo habituales en `src/atmosphere/choices.ts`, y nombre y lugar en `src/i18n/tracks.ts`.
+3. Dale hora y cielo habituales en `src/atmosphere/choices.ts`, di ahí si tiene dunas, y nombre y lugar en `src/i18n/tracks.ts`.
 4. Con `npm run dev`, abre `/tools/tracks/`: enseña el mapa, la curvatura, la velocidad y las reglas que incumple. `npm run balance` compara los vehículos.
 
 Los tests recorren todas las pistas del catálogo.
@@ -293,7 +293,7 @@ npm run check
 
 1. Write its definition in `src/sim/track/` (points of the road, gates, shortcut, hazards and ground) and add it to `TRACK_IDS` and `TRACKS`.
 2. Write its world in `src/render/world/worlds/`: relief, colours, lamps and scenery.
-3. Give it its usual time and sky in `src/atmosphere/choices.ts`, and its name and place in `src/i18n/tracks.ts`.
+3. Give it its usual time and sky in `src/atmosphere/choices.ts`, say there whether it has dunes, and set its name and place in `src/i18n/tracks.ts`.
 4. With `npm run dev`, open `/tools/tracks/`: it shows the map, the curvature, the speed and the rules it breaks. `npm run balance` compares the vehicles.
 
 The tests go through every track in the catalogue.

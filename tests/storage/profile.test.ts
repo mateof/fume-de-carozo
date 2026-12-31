@@ -155,12 +155,43 @@ describe('profile', () => {
     expect(profile.records['estrada-do-cabo'].easy).toEqual({ race: null, lap: null });
   });
 
-  it('loses only the records of the track that is broken, and forgets tracks that do not exist', () => {
+  it('loses only the records of the track that is broken, and does not race on tracks it does not know', () => {
     const records = { bertoa: 'x', 'estrada-do-cabo': { hard: { race: 88, lap: 28 } }, moon: { easy: { race: 1, lap: 1 } } };
     const profile = parseProfile(JSON.stringify({ settings: { track: 'moon' }, records }), 'gl');
     expect(profile.settings.track).toBe('peirao-vello');
     expect(profile.records.bertoa).toEqual(defaultProfile('gl').records.bertoa);
     expect(profile.records['estrada-do-cabo'].hard).toEqual({ race: 88, lap: 28 });
     expect(Object.keys(profile.records)).toEqual(Object.keys(defaultProfile('gl').records));
+  });
+
+  describe('saved by a later version', () => {
+    const moon = { easy: { race: 90, lap: 29, ghost: [1, 2] } };
+    const cups = { gold: ['moon'], seen: 3 };
+
+    function reopened(saved: object): Record<string, Record<string, unknown>> {
+      const store = memoryStore();
+      store.setItem('fume-de-carozo:profile', JSON.stringify(saved));
+      new ProfileStore('gl', store).addResult('bertoa', 'easy', 100, 33);
+      return JSON.parse(store.getItem('fume-de-carozo:profile')!) as Record<string, Record<string, unknown>>;
+    }
+
+    it('keeps the tracks, the settings and the blocks that it does not understand when it saves', () => {
+      const again = reopened({ settings: { volume: 0.3, haptics: 'strong' }, records: { moon }, cups });
+      expect(again.records.moon).toEqual(moon);
+      expect(again.records.bertoa).toMatchObject({ easy: { race: 100, lap: 33 } });
+      expect(again.settings).toMatchObject({ volume: 0.3, haptics: 'strong' });
+      expect(again.cups).toEqual(cups);
+    });
+
+    it('does not keep the old shape of the records twice', () => {
+      expect(Object.keys(reopened({ records: { easy: { race: 90, lap: 29 } } }).records)).toEqual(Object.keys(defaultProfile('gl').records));
+    });
+
+    it('does not keep more than what fits, and never loses what it understands', () => {
+      const again = reopened({ records: { moon }, diary: 'x'.repeat(50_000), cups });
+      expect(again.diary).toBeUndefined();
+      expect(again.cups).toEqual(cups);
+      expect(again.records.moon).toEqual(moon);
+    });
   });
 });

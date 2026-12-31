@@ -149,9 +149,13 @@ export function metalRings(): BufferGeometry {
   return builder.build();
 }
 
+export function streetSignWidth(name: string): number {
+  return name.length * 1.02 + 1.2;
+}
+
 export function streetSign(name: string): BufferGeometry {
   const builder = new ShapeBuilder();
-  const width = name.length * 1.02 + 1.2;
+  const width = streetSignWidth(name);
   for (const z of [-1, 1]) builder.box([0.16, 3.6, 0.16], STEEL, { at: [0.12, 1.6, z * (width / 2 - 0.4)] });
   builder.box([0.2, 1.8, width], 0x14507a, { at: [0, 3.9, 0], glow: 0.35 });
   builder.box([0.16, 2, width + 0.2], PALETTE.foam, { at: [0.06, 3.9, 0], glow: 0.35 });

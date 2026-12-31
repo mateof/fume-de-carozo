@@ -17,6 +17,7 @@ import {
   reversingTruck,
   roofSign,
   streetSign,
+  streetSignWidth,
   tyreWall,
   warehouse,
   type WarehouseLook,
@@ -64,6 +65,8 @@ const LOOKS: WarehouseLook[] = [
 const LOT_STEP = 5;
 const LOT_CLEARANCE = 7.5;
 const LOT_GAP = 5;
+const SIGN_GAP = 0.3;
+const SIGN_VIEW = 13;
 
 function isLotFree(landscape: Landscape, x: number, z: number, halfX: number, halfZ: number): boolean {
   for (let dx = -halfX; dx <= halfX; dx += halfX / 2) {
@@ -75,9 +78,9 @@ function isLotFree(landscape: Landscape, x: number, z: number, halfX: number, ha
   return true;
 }
 
-function planLots(landscape: Landscape): Lot[] {
+function* planLots(landscape: Landscape): Generator<void, Lot[]> {
   const lots: (Lot & { halfX: number; halfZ: number })[] = [];
-  LOOKS.forEach(({ length, width }, look) => {
+  for (const [look, { length, width }] of LOOKS.entries()) {
     for (let z = YARD.z; z < YARD.z + YARD.depth; z += LOT_STEP) {
       for (let x = YARD.x; x < YARD.x + YARD.width; x += LOT_STEP) {
         for (const upright of [false, true]) {
@@ -91,8 +94,9 @@ function planLots(landscape: Landscape): Lot[] {
           lots.push({ x, y: LEVEL, z, turn: upright ? Math.PI / 2 : 0, look, halfX, halfZ });
         }
       }
+      yield;
     }
-  });
+  }
   return lots;
 }
 
@@ -114,9 +118,10 @@ function fitsTruck(landscape: Landscape, lots: Lot[], { x, z, turn = 0 }: Spot):
   });
 }
 
-function addWarehouses(group: Group, landscape: Landscape, material: Material): Lot[] {
-  const lots = planLots(landscape);
+function* addWarehouses(group: Group, track: Track, landscape: Landscape, material: Material): Generator<void, void> {
+  const lots = yield* planLots(landscape);
   LOOKS.forEach((look, index) => group.add(placeInChunks(warehouse(look), material, lots.filter((lot) => lot.look === index))));
+  yield;
   const stored = scatter(landscape, YARD, {
     tries: 1500,
     seed: 19,
@@ -129,11 +134,12 @@ function addWarehouses(group: Group, landscape: Landscape, material: Material): 
       !insideLot(lots, x, z, 5) &&
       Math.hypot(x - ROUNDABOUT.x, z - ROUNDABOUT.z) > 16,
   }).map((spot) => ({ ...spot, scale: 1, turn: Math.round((spot.turn ?? 0) / (Math.PI / 2)) * (Math.PI / 2) }));
-  const [containers, crates, trucks] = split(stored, 3);
+  const signs = signSpots(track);
+  const inSight = ({ x, z }: Spot): boolean => signs.every((sign) => Math.hypot(sign.spot.x - x, sign.spot.z - z) > SIGN_VIEW);
+  const [containers, crates, trucks] = split(stored, 3).map((spots) => spots.filter(inSight));
   group.add(placeInChunks(seaContainer(0x2b7fa0), material, containers));
   group.add(placeInChunks(crateStack(), material, crates));
   group.add(placeInChunks(reversingTruck(), material, trucks.filter((spot) => fitsTruck(landscape, lots, spot))));
-  return lots;
 }
 
 function besideRoad(track: Track, distance: number, side: number, offset: number): Spot {
@@ -143,13 +149,19 @@ function besideRoad(track: Track, distance: number, side: number, offset: number
   return { x, y, z, turn: -Math.atan2(tz, tx) };
 }
 
-function addStreets(group: Group, track: Track, material: Material): void {
+function signSpots(track: Track): { name: string; spot: Spot }[] {
   const names: [name: string, distance: number, side: number][] = [
     ['COBRE', 318, 1],
     ['VOLFRAMIO', 706, -1],
     ['TITANIO', 1022, 1],
   ];
-  for (const [name, distance, side] of names) group.add(placeInstances(streetSign(name), material, [besideRoad(track, distance, side, 3.2)]));
+  return names.map(([name, distance, side]) => ({ name, spot: besideRoad(track, distance, side, streetSignWidth(name) / 2 + SIGN_GAP) }));
+}
+
+function addStreets(group: Group, track: Track, material: Material): void {
+  for (const { name, spot } of signSpots(track)) {
+    group.add(placeInstances(streetSign(name), material, [spot]));
+  }
   group.add(placeInstances(metalRings(), material, [{ ...ROUNDABOUT, y: 3 }]));
   group.add(placeInstances(roofSign('CIRCUÍTO DE BÉRTOA', 0.72, 0x7df3e1), material, [{ x: 34, y: 10.4, z: 121 }]));
   group.add(placeInstances(roofSign('BÉRTOA', 1, 0xffc928), material, [{ x: 222, y: 8.4, z: 150, turn: -Math.PI / 2 }]));
@@ -190,7 +202,7 @@ function addDirtTrack(group: Group, track: Track, landscape: Landscape, material
   );
 }
 
-function addOutskirts(group: Group, landscape: Landscape, material: Material): void {
+function* addOutskirts(group: Group, landscape: Landscape, material: Material): Generator<void, void> {
   const trees = scatter(landscape, AREA, {
     tries: 3400,
     seed: 23,
@@ -198,6 +210,7 @@ function addOutskirts(group: Group, landscape: Landscape, material: Material): v
     accepts: (x, z, clearance) => clearance > 12 && landscape.wildness(x, z) > 0.8 && outsideBox(x, z, -245, 238, -232, 192) > 2,
   });
   split(trees, 2).forEach((spots, index) => group.add(placeInChunks(eucalyptus(51 + index), material, spots)));
+  yield;
   const bushes = scatter(landscape, AREA, {
     tries: 1300,
     seed: 67,
@@ -217,7 +230,7 @@ function addOutskirts(group: Group, landscape: Landscape, material: Material): v
 
 function adapt(look: Atmosphere): Atmosphere {
   if (look.sand === 0) return look;
-  return { ...look, sand: 0, flakes: 'leaves', spray: look.haze, sprayShare: 0.1 };
+  return { ...look, flakes: 'leaves', spray: look.haze, sprayShare: 0.1 };
 }
 
 export const bertoaWorld: WorldPlan = {
@@ -235,12 +248,15 @@ export const bertoaWorld: WorldPlan = {
   road: { asphalt: 0x37444c, stone: 0x5e6b6e, grass: 0x55603a, dirt: 0x845b37 },
   lamps: { every: 29, built: 0xffb060, wild: 0xe6f2ff, wildShare: 1 },
   beam: null,
-  decorate: ({ group, track, landscape, solid, marks }) => {
-    addWarehouses(group, landscape, solid);
+  *decorate({ group, track, landscape, solid, marks }) {
+    yield* addWarehouses(group, track, landscape, solid);
+    yield;
     addStreets(group, track, marks);
     addDock(group, track, marks);
+    yield;
     addDirtTrack(group, track, landscape, solid);
-    addOutskirts(group, landscape, solid);
+    yield;
+    yield* addOutskirts(group, landscape, solid);
     return [];
   },
   adapt,

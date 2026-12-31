@@ -68,7 +68,7 @@ export const estradaDoCabo: TrackDefinition = {
   ],
   oils: [
     { road: 'main', distance: 116, lateral: -3, radius: 2.5 },
-    { road: 'main', distance: 398, lateral: -2.8, radius: 2.4 },
+    { road: 'main', distance: 314, lateral: 2.8, radius: 2.4 },
     { road: 'main', distance: 652, lateral: 3.6, radius: 2.5 },
     { road: 'main', distance: 1066, lateral: -3.2, radius: 2.6 },
   ],

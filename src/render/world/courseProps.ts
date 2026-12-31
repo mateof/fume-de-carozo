@@ -1,7 +1,7 @@
-import { Color, Group, InstancedMesh, type Material, Matrix4, Mesh, MeshBasicMaterial, Quaternion, SphereGeometry, Vector3 } from 'three';
+import { type BufferGeometry, Color, Group, InstancedMesh, type Material, Matrix4, Mesh, MeshBasicMaterial, Quaternion, SphereGeometry, Vector3 } from 'three';
 import { obstacleBody } from '../../sim/obstacles';
 import { pointAt, roadOf } from '../../sim/track/locate';
-import type { Track } from '../../sim/track/types';
+import type { FixedObstacle, MovingObstacle, Track } from '../../sim/track/types';
 import type { RaceState } from '../../sim/types';
 import { placeInstances, type Spot } from '../core/instances';
 import { linearColor, PALETTE } from '../core/palette';
@@ -12,7 +12,12 @@ const LIGHTS_PER_STEP = 4;
 const LIGHT_STEPS = 3;
 const CRATE_FLIGHT = 1.6;
 
-const MOVERS = { buoy: hangingBuoy, forklift: palletTruck, truck: reversingTruck };
+const FIXED: Record<FixedObstacle['kind'], () => BufferGeometry> = { bollard, granite: graniteBlock, tyres: tyreStack };
+const MOVERS: Record<MovingObstacle['kind'], () => BufferGeometry> = {
+  buoy: hangingBuoy,
+  forklift: palletTruck,
+  truck: reversingTruck,
+};
 
 interface FlyingCrate {
   age: number;
@@ -49,12 +54,11 @@ export class CourseProps {
     const paint = [16, 44].map((distance) => spotOn(track, 'shortcut', distance, 0));
     this.group.add(placeInstances(turboPaint(), material, paint, false));
 
-    const fixed = { bollard, granite: graniteBlock, tyres: tyreStack };
-    for (const kind of ['bollard', 'granite', 'tyres'] as const) {
+    for (const [kind, shape] of Object.entries(FIXED)) {
       const spots = definition.obstacles.flatMap((item) =>
-        item.kind === kind ? [spotOn(track, item.road, item.distance, item.lateral)] : [],
+        'lateral' in item && item.kind === kind ? [spotOn(track, item.road, item.distance, item.lateral)] : [],
       );
-      if (spots.length > 0) this.group.add(placeInstances(fixed[kind](), material, spots));
+      if (spots.length > 0) this.group.add(placeInstances(shape(), material, spots));
     }
     definition.obstacles.forEach((item, index) => {
       if (!('period' in item)) return;

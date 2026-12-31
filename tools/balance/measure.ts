@@ -1,12 +1,17 @@
 import { createDriver, decideInput } from '../../src/sim/ai/driver';
-import { paceRoutes, type Routes } from '../../src/sim/ai/drivingLine';
+import { buildRoutes, paceRoutes, type Routes } from '../../src/sim/ai/drivingLine';
 import { skillFor, type DriverSkill } from '../../src/sim/ai/skill';
 import { handlingOf } from '../../src/sim/handling';
 import { createRace, stepRace } from '../../src/sim/race';
-import type { Track } from '../../src/sim/track/types';
+import { buildTrack } from '../../src/sim/track/buildTrack';
+import { TRACKS } from '../../src/sim/track/catalog';
+import type { Track, TrackId } from '../../src/sim/track/types';
 import { TICK_RATE } from '../../src/sim/tuning';
 import { VEHICLES, type VehicleId } from '../../src/sim/vehicles';
 import { WEATHERS, type WeatherId } from '../../src/sim/weather';
+
+export const MOST_ON_ONE_TRACK = 0.06;
+export const MOST_OVER_THE_SEASON = 0.03;
 
 const LIMIT_TICKS = TICK_RATE * 240;
 
@@ -43,14 +48,35 @@ export function raceAlone(
 
 export type VehicleShares = Record<VehicleId, number>;
 
+export function timesOfVehicles(track: Track, routes: Routes, skill: DriverSkill, seed: number): number[][] {
+  return WEATHERS.map((weather) => VEHICLES.map((vehicle) => raceAlone(track, routes, vehicle, weather, skill, seed).time));
+}
+
+function mean(values: number[]): number {
+  return values.reduce((sum, value) => sum + value, 0) / values.length;
+}
+
+function sharesOf(times: number[][]): VehicleShares {
+  const shares = VEHICLES.map((vehicle, index) => [vehicle, mean(times.map((field) => field[index] / mean(field)))]);
+  return Object.fromEntries(shares) as VehicleShares;
+}
+
 export function sharesOfVehicles(track: Track, routes: Routes, skill: DriverSkill, seed: number): VehicleShares {
-  const shares = Object.fromEntries(VEHICLES.map((vehicle) => [vehicle, 0])) as VehicleShares;
-  for (const weather of WEATHERS) {
-    const times = VEHICLES.map((vehicle) => raceAlone(track, routes, vehicle, weather, skill, seed).time);
-    const average = times.reduce((sum, time) => sum + time, 0) / times.length;
-    VEHICLES.forEach((vehicle, index) => (shares[vehicle] += times[index] / average / WEATHERS.length));
-  }
-  return shares;
+  return sharesOf(timesOfVehicles(track, routes, skill, seed));
+}
+
+export interface TrackBalance {
+  road: VehicleShares;
+  shortcut: VehicleShares;
+  gained: number;
+}
+
+export function balanceOf(id: TrackId, seed: number): TrackBalance {
+  const track = buildTrack(TRACKS[id]);
+  const routes = buildRoutes(track);
+  const road = timesOfVehicles(track, routes, PILOTS.average, seed);
+  const shortcut = timesOfVehicles(track, routes, PILOTS.averageJumping, seed);
+  return { road: sharesOf(road), shortcut: sharesOf(shortcut), gained: mean(road.flat()) - mean(shortcut.flat()) };
 }
 
 export function spreadOver(tracks: VehicleShares[]): number {

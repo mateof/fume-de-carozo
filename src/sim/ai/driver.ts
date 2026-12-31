@@ -35,6 +35,7 @@ const OFFSET_RATE = 12;
 const PUDDLE_WARNING = 0.7;
 const RUN_UP = 34;
 const FORK_LENGTH = 40;
+const JUMP_SPARE = 0.05;
 const JUMP_LATERAL = 1.8;
 const JUMP_ANGLE = 0.07;
 
@@ -245,7 +246,8 @@ function wantsTurbo(
   if (driver.route === 'shortcut' && toFork > -FORK_LENGTH && toFork < DECISION_DISTANCE) return false;
   const nearingFork = car.place.road === 'main' && wrap(toFork, track.main.length) < track.definition.shortcut.savingDistance;
   const savingForJump = skill.shortcut > 0.2 && nearingFork;
-  const enough = driver.boosting ? car.turbo > 0.02 : car.turbo > (savingForJump ? 0.9 : skill.turboReserve + 0.1);
+  const kept = savingForJump ? recommendedTurbo(track, handling) + JUMP_SPARE : 0.02;
+  const enough = car.turbo > (driver.boosting ? kept : savingForJump ? 0.9 : skill.turboReserve + 0.1);
   if (!enough || car.drift.direction !== 0) return false;
   for (let metres = 0; metres < speed * 1.3; metres += 6) {
     if (pointAhead(line, driver.lineIndex, metres).speed < handling.topSpeed * 1.12) return false;
@@ -266,9 +268,9 @@ function corneringThroughWater(
   const lateral = target.lateral + driver.offset;
   const awash = track.definition.patches.some((patch) => {
     if (!patch.tide || patch.road !== car.place.road) return false;
-    const gap = Math.max(patch.from - car.place.distance, 0);
-    const reached = car.place.distance < patch.to && gap < speed * PUDDLE_WARNING;
-    return reached && Math.abs(lateral - patch.lateral) < patch.width / 2 && isPatchActive(patch, time + gap / Math.max(speed, 1));
+    const inside = car.place.distance >= patch.from && car.place.distance < patch.to;
+    const gap = inside ? 0 : wrap(patch.from - car.place.distance, track.main.length);
+    return gap < speed * PUDDLE_WARNING && Math.abs(lateral - patch.lateral) < patch.width / 2 && isPatchActive(patch, time + gap / Math.max(speed, 1));
   });
   if (awash && patches) return driver.skill.cornering * (patches.wash.turn / handling.turn);
   if (!soaked) return driver.skill.cornering;

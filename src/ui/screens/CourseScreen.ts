@@ -33,6 +33,7 @@ export interface CourseView {
   difficulty: Difficulty;
   records: Records;
   length: number;
+  laps: number;
 }
 
 interface RecordLine {
@@ -107,7 +108,7 @@ export class CourseScreen {
     const { track, hour, sky, records } = view;
     this.root.setAttribute('aria-label', messages.quickRace);
     setText(this.title, TRACK_NAMES[track]);
-    setText(this.info, `${view.place} · ${Math.round(view.length)} m · ${messages.trackInfo}`);
+    setText(this.info, `${view.place} · ${Math.round(view.length)} m · ${view.laps} ${messages.laps}`);
     setText(this.conditions, conditionsText(messages, track, view.usual, hour, sky));
     setText(this.note, recordsText(messages, hour, sky));
     setText(this.backText, messages.back);

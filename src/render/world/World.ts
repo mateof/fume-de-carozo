@@ -1,4 +1,5 @@
 import { Group, InstancedMesh, type Material, Mesh, Points, type Texture } from 'three';
+import { HAS_DUNES } from '../../atmosphere/choices';
 import type { RaceConditions, RaceState } from '../../sim/types';
 import type { Track } from '../../sim/track/types';
 import type { Atmosphere } from '../atmosphere/looks';
@@ -30,6 +31,7 @@ export interface SharedLooks {
 }
 
 const BEAM_TURN = 0.55;
+const HALFWAY_STEPS = 12;
 
 export class World {
   readonly group = new Group();
@@ -88,7 +90,7 @@ export class World {
       yield 0.6;
       group.add(createRails(track, marks));
       yield 0.68;
-      const moving = plan.decorate({ group, track, landscape, solid, marks });
+      const moving = yield* spread(plan.decorate({ group, track, landscape, solid, marks }), 0.68, 0.84);
       yield 0.84;
       addCourseMarks(group, track, lamps, marks, shared.lamp);
       const props = new CourseProps(track, marks);
@@ -120,7 +122,8 @@ export class World {
   }
 
   adapt(atmosphere: Atmosphere): Atmosphere {
-    return this.plan.adapt?.(atmosphere) ?? atmosphere;
+    const own = this.plan.adapt?.(atmosphere) ?? atmosphere;
+    return HAS_DUNES[this.track.definition.id] ? own : { ...own, sand: 0 };
   }
 
   apply(look: Atmosphere, conditions: RaceConditions): void {
@@ -162,6 +165,14 @@ export class World {
   dispose(): void {
     this.group.removeFromParent();
     release(this.group, this.shared);
+  }
+}
+
+function* spread<T>(work: Generator<void, T>, from: number, to: number): Generator<number, T> {
+  for (let steps = 1; ; steps++) {
+    const step = work.next();
+    if (step.done) return step.value;
+    yield from + ((to - from) * steps) / (steps + HALFWAY_STEPS);
   }
 }
 

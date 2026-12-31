@@ -47,7 +47,7 @@ function awayFromLighthouse(x: number, z: number): boolean {
   return Math.hypot(x - LIGHTHOUSE_SPOT.x, z - LIGHTHOUSE_SPOT.z) > 17;
 }
 
-function addForest(group: Group, landscape: Landscape, material: Material): void {
+function* addForest(group: Group, landscape: Landscape, material: Material): Generator<void, void> {
   const trees = scatter(landscape, AREA, {
     tries: 2600,
     seed: 21,
@@ -56,6 +56,7 @@ function addForest(group: Group, landscape: Landscape, material: Material): void
       clearance > 8 && clearance < 70 && landscape.wildness(x, z) > 0.55 && landscape.shore(x, z) > 7 && awayFromLighthouse(x, z),
   });
   split(trees, 3).forEach((spots, index) => group.add(placeInChunks(eucalyptus(31 + index), material, spots)));
+  yield;
   const rocks = scatter(landscape, AREA, {
     tries: 900,
     seed: 5,
@@ -66,6 +67,7 @@ function addForest(group: Group, landscape: Landscape, material: Material): void
     },
   });
   group.add(placeInChunks(boulder(3), material, rocks));
+  yield;
   const gorse = scatter(landscape, AREA, {
     tries: 1500,
     seed: 61,
@@ -99,7 +101,7 @@ function addVillage(group: Group, landscape: Landscape, material: Material): voi
   group.add(placeInChunks(granary(), material, granaries));
 }
 
-function addHarbour(group: Group, landscape: Landscape, material: Material): void {
+function* addHarbour(group: Group, landscape: Landscape, material: Material): Generator<void, void> {
   group.add(placeInChunks(fishMarket(), material, [{ x: 40, y: 2, z: 112 }]));
   group.add(
     placeInChunks(dockCrane(), material, [
@@ -124,6 +126,8 @@ function addHarbour(group: Group, landscape: Landscape, material: Material): voi
   split(stored, stores.length).forEach((spots, index) =>
     group.add(placeInChunks(stores[index], material, spots.map((spot) => ({ ...spot, scale: 1 })))),
   );
+
+  yield;
 
   const afloat = (seed: number, spacing: number, tries: number, minDepth: number): Spot[] =>
     scatter(landscape, AREA, {
@@ -164,10 +168,13 @@ export const peiraoVelloWorld: WorldPlan = {
   road: { asphalt: PALETTE.asphalt, stone: PALETTE.granite, grass: PALETTE.grass, dirt: 0x7d5a3a },
   lamps: { every: 31, built: PALETTE.sodium, wild: 0xbfe9e0, wildShare: 0.75 },
   beam: { ...LIGHTHOUSE_SPOT, rise: 17 },
-  decorate: ({ group, landscape, solid }) => {
-    addForest(group, landscape, solid);
+  *decorate({ group, landscape, solid }) {
+    yield* addForest(group, landscape, solid);
+    yield;
     addVillage(group, landscape, solid);
-    addHarbour(group, landscape, solid);
+    yield;
+    yield* addHarbour(group, landscape, solid);
+    yield;
     addLighthouse(group, landscape, solid);
     return [];
   },

@@ -5,7 +5,7 @@ export const LANGUAGE_NAMES: Record<Language, string> = { gl: 'Galego', es: 'Esp
 
 const gl = {
   tagline: 'Tres pistas, dúas vacas e moito fume.',
-  trackInfo: '3 voltas',
+  laps: 'voltas',
   race: 'Correr',
   controls: 'Controis',
   settings: 'Axustes',
@@ -185,7 +185,7 @@ export type Messages = Record<MessageKey, string>;
 
 const es: Messages = {
   tagline: 'Tres pistas, dos vacas y mucho humo.',
-  trackInfo: '3 vueltas',
+  laps: 'vueltas',
   race: 'Correr',
   controls: 'Controles',
   settings: 'Ajustes',
@@ -362,7 +362,7 @@ const es: Messages = {
 
 const en: Messages = {
   tagline: 'Three tracks, two cows and plenty of smoke.',
-  trackInfo: '3 laps',
+  laps: 'laps',
   race: 'Race',
   controls: 'Controls',
   settings: 'Settings',

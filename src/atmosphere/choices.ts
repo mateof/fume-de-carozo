@@ -21,6 +21,12 @@ export const USUAL_CONDITIONS: Record<TrackId, Conditions> = {
   'estrada-do-cabo': { hour: 'dusk', weather: 'wind' },
 };
 
+export const HAS_DUNES: Record<TrackId, boolean> = {
+  'peirao-vello': true,
+  bertoa: false,
+  'estrada-do-cabo': false,
+};
+
 export function isUsual(hour: HourChoice, sky: SkyChoice): boolean {
   return hour === 'usual' && sky === 'usual';
 }

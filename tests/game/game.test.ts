@@ -6,9 +6,13 @@ import { PAD } from '../../src/input/controls';
 import type { InputHub } from '../../src/input/InputHub';
 import type { RaceSession } from '../../src/game/RaceSession';
 import { PLAYER_SLOT } from '../../src/sim/ai/field';
+import { buildTrack } from '../../src/sim/track/buildTrack';
+import { TRACKS } from '../../src/sim/track/catalog';
 import type { Track } from '../../src/sim/track/types';
 import { ProfileStore } from '../../src/storage/profile';
+import type { Minimap } from '../../src/ui/Minimap';
 import { Stage } from '../../src/ui/Stage';
+import { createTrackMap } from '../../src/ui/trackMap';
 import { FakeAudioContext, installFakeAudio } from '../support/fakeAudio';
 import { DECK_ID, type FakePad, fakePad, rawDeck } from '../support/fakePads';
 import { FakeElement, type FakePage, installFakePage, send } from '../support/fakeDom';
@@ -22,6 +26,7 @@ const graphics = vi.hoisted(() => ({
   broken: false,
   released: 0,
   slow: false,
+  brokenLate: false,
 }));
 
 vi.mock('../../src/render/RaceView', () => ({
@@ -44,6 +49,7 @@ vi.mock('../../src/render/RaceView', () => ({
         if (graphics.broken) throw new Error('no memory');
         while (graphics.slow) yield 0.5;
         this.trackId = track.definition.id;
+        if (graphics.brokenLate) throw new Error('no memory at the last moment');
         finished = true;
       } finally {
         if (!finished) graphics.released += 1;
@@ -101,7 +107,7 @@ function play(seconds: number): void {
 
 describe('Game', () => {
   beforeEach(() => {
-    Object.assign(graphics, { lost: false, broken: false, released: 0, slow: false });
+    Object.assign(graphics, { lost: false, broken: false, released: 0, slow: false, brokenLate: false });
     page = installFakePage();
     installFakeAudio();
     Object.assign(page.window, { requestAnimationFrame: (callback: typeof nextFrame) => (nextFrame = callback) });
@@ -738,6 +744,32 @@ describe('Game', () => {
     play(0.1);
     expect(overlay.dataset.mode).toBe('race');
     expect(trackRaced()).toBe('bertoa');
+  });
+
+  it('races when it is asked to try again after failing with the new track already in place', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    graphics.brokenLate = true;
+    chooseBertoa();
+    press('Race');
+    play(0.1);
+    expect(shownScreen('loading')?.textContent).toContain('The track could not be loaded');
+    press('Try again');
+    expect(overlay.dataset.mode).toBe('race');
+    play(1);
+    expect(trackRaced()).toBe('bertoa');
+    expect(sessionOf().state.tick).toBeGreaterThan(50);
+  });
+
+  it('draws the map of the track that is raced', () => {
+    const { minimap } = game as unknown as { minimap: Minimap };
+    const at = (): string => `${minimap.canvas.width}x${minimap.canvas.height}`;
+    const before = at();
+    chooseBertoa();
+    press('Race');
+    play(0.2);
+    const expected = createTrackMap(buildTrack(TRACKS.bertoa), 168).canvas;
+    expect(at()).not.toBe(before);
+    expect(at()).toBe(`${expected.width}x${expected.height}`);
   });
 
   it('waits in the pause when the player leaves while the track is being prepared', () => {

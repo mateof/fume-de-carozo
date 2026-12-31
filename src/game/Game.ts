@@ -555,6 +555,8 @@ export class Game {
   }
 
   private beginRace(setup: RaceSetup): void {
+    this.loading?.cancel();
+    this.loading = null;
     this.sheet = null;
     this.sheetBehind = null;
     this.finishedFor = 0;
@@ -651,6 +653,7 @@ export class Game {
       difficulty,
       records: this.store.profile.records[track][difficulty],
       length: this.courses.track(track).main.length,
+      laps: this.courses.track(track).definition.laps,
     });
     this.garageScreen.update(messages, language, garage);
   }

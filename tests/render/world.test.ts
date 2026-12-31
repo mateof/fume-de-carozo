@@ -1,11 +1,16 @@
-import { BufferGeometry, type Material, Mesh, type Object3D, Points, Texture } from 'three';
-import { describe, expect, it, vi } from 'vitest';
+import { BufferGeometry, InstancedMesh, type Material, Mesh, type Object3D, Points, type ShaderMaterial, Texture } from 'three';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { HAS_DUNES } from '../../src/atmosphere/choices';
+import { atmosphereOf } from '../../src/render/atmosphere/looks';
 import { createSurfaceUniforms } from '../../src/render/atmosphere/surface';
 import { createSolidMaterial, createSolidUniforms } from '../../src/render/core/solidMaterial';
 import { type SharedLooks, World } from '../../src/render/world/World';
+import { createRace } from '../../src/sim/race';
 import { buildTrack } from '../../src/sim/track/buildTrack';
 import { TRACKS } from '../../src/sim/track/catalog';
 import { TRACK_IDS } from '../../src/sim/track/types';
+import { WEATHERS } from '../../src/sim/weather';
+import { invasionsOf } from '../support/roadside';
 
 function createLooks(): SharedLooks {
   const solid = createSolidUniforms();
@@ -31,20 +36,69 @@ function resourcesOf(root: Object3D): { geometries: Set<BufferGeometry>; materia
 }
 
 describe.each(TRACK_IDS)('the world of %s', (id) => {
+  const looks = createLooks();
+  const track = buildTrack(TRACKS[id]);
+  let world: World;
+  beforeAll(() => {
+    world = World.build(track, looks);
+  });
+
+  it('keeps everything that is not an obstacle out of where cars can drive', () => {
+    expect(invasionsOf(track, world.group, world.props.group, [looks.solid, looks.marks, looks.lamp])).toEqual([]);
+  });
+
   it('frees everything of its own and nothing that it shares', () => {
-    const looks = createLooks();
-    const world = World.build(buildTrack(TRACKS[id]), looks);
     const { geometries, materials } = resourcesOf(world.group);
     const freed = new Set<unknown>();
     for (const resource of [...geometries, ...materials]) {
       (resource as Material).addEventListener('dispose', () => freed.add(resource));
     }
+    const instances: InstancedMesh[] = [];
+    world.group.traverse((item) => {
+      if (item instanceof InstancedMesh) instances.push(item);
+    });
+    for (const mesh of instances) mesh.addEventListener('dispose', () => freed.add(mesh));
     world.dispose();
     const shared = [looks.solid, looks.marks, looks.lamp];
     expect([...geometries].filter((geometry) => !freed.has(geometry))).toEqual([]);
     expect([...materials].filter((material) => !freed.has(material) && !shared.includes(material))).toEqual([]);
     expect(shared.filter((material) => freed.has(material))).toEqual([]);
+    expect(instances.length).toBeGreaterThan(5);
+    expect(instances.filter((mesh) => !freed.has(mesh))).toEqual([]);
   });
+
+  it('has sand in the wind only where there are dunes', () => {
+    for (const weather of WEATHERS) {
+      const { sand } = world.adapt(atmosphereOf('day', weather));
+      expect(sand > 0).toBe(weather === 'wind' && HAS_DUNES[id]);
+    }
+  });
+});
+
+it('draws each surge with the tide of the simulation and the clock of the race', () => {
+  const track = buildTrack(TRACKS['estrada-do-cabo']);
+  const world = World.build(track, createLooks());
+  const race = createRace(track, { seed: 1, cars: 1 });
+  world.update(race, 12.5, 90, 1 / 60, 1, false);
+  const drawn: Mesh[] = [];
+  world.group.traverse((item) => {
+    if (item instanceof Mesh && item.geometry.hasAttribute('tide')) drawn.push(item);
+  });
+  expect(drawn).toHaveLength(2);
+  const tides = track.definition.patches.flatMap(({ tide }) => (tide ? [[tide.period, tide.phase, tide.wet]] : []));
+  for (const { geometry, material } of drawn) {
+    expect((material as ShaderMaterial).uniforms.raceTime.value).toBe(12.5);
+    const { array } = geometry.getAttribute('tide');
+    const seen = new Set(Array.from({ length: array.length / 3 }, (_, i) => [...array.slice(i * 3, i * 3 + 3)].map((value) => value.toFixed(3)).join()));
+    expect([...seen].sort()).toEqual([...new Set(tides.map((tide) => tide.map((value) => value.toFixed(3)).join()))].sort());
+  }
+});
+
+it('decorates a world in many short steps', () => {
+  for (const id of TRACK_IDS) {
+    const decorating = [...World.assemble(buildTrack(TRACKS[id]), createLooks())].filter((progress) => progress > 0.68 && progress < 0.84);
+    expect(decorating.length).toBeGreaterThan(4);
+  }
 });
 
 it('advances step by step and frees what it had built when it is abandoned', () => {
