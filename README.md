@@ -6,6 +6,8 @@
 
 ## Galego
 
+**[Xogar no navegador](https://mateof.github.io/fume-de-carozo/)**
+
 Carreiras vistas desde arriba, ao carón dunha ría, con doce vehículos, de noite ou de día e con calquera ceo. Con derrapes, turbo, saltos, aceite e un atallo que cruza a auga. Xógase no navegador, con teclado, mando ou pantalla táctil.
 
 «A fume de carozo» é ir a toda velocidade.
@@ -89,6 +91,8 @@ A portada e a icona debúxaas o propio xogo: con `npm run dev`, abre `/tools/cov
 
 ## Español
 
+**[Jugar en el navegador](https://mateof.github.io/fume-de-carozo/)**
+
 Carreras vistas desde arriba, junto a una ría, con doce vehículos, de noche o de día y con cualquier cielo. Con derrapes, turbo, saltos, aceite y un atajo que cruza el agua. Se juega en el navegador, con teclado, mando o pantalla táctil.
 
 «A fume de carozo» es ir a toda velocidad.
@@ -171,6 +175,8 @@ Compila y copia el contenido de `dist/` en una carpeta propia dentro de la carpe
 La portada y el icono los dibuja el propio juego: con `npm run dev`, abre `/tools/cover/` y descarga las imágenes en `public/cover.png` y `public/icon.png`.
 
 ## English
+
+**[Play in the browser](https://mateof.github.io/fume-de-carozo/)**
 
 Top-down racing beside a Galician estuary, with twelve vehicles, by night or day and under any sky. With drifts, turbo, jumps, oil and a shortcut across the water. It runs in the browser with keyboard, gamepad or touch.
 
