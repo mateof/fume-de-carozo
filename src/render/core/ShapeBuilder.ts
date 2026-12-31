@@ -5,11 +5,15 @@ import {
   ConeGeometry,
   CylinderGeometry,
   Euler,
+  ExtrudeGeometry,
   Float32BufferAttribute,
   IcosahedronGeometry,
   Matrix4,
+  Path,
   Quaternion,
+  Shape,
   SphereGeometry,
+  Vector2,
   Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -20,6 +24,8 @@ export interface PlaceOptions {
   scale?: [x: number, y: number, z: number];
   glow?: number;
 }
+
+export type Outline = readonly (readonly [x: number, z: number])[];
 
 const UP = new Vector3(0, 1, 0);
 
@@ -79,6 +85,15 @@ export class ShapeBuilder {
     const middle = from.clone().lerp(to, 0.5);
     geometry.applyMatrix4(new Matrix4().compose(middle, rotation, new Vector3(1, 1, 1)));
     return this.addPainted(geometry, color, glow);
+  }
+
+  slab(outline: Outline, height: number, color: number, options?: PlaceOptions, hole?: Outline): this {
+    const corners = (points: Outline): Vector2[] => points.map(([x, z]) => new Vector2(x, z));
+    const shape = new Shape(corners(outline));
+    if (hole) shape.holes.push(new Path(corners(hole)));
+    const geometry = new ExtrudeGeometry(shape, { depth: height, bevelEnabled: false });
+    geometry.rotateX(Math.PI / 2).translate(0, height, 0);
+    return this.add(geometry, color, options);
   }
 
   roof(width: number, height: number, length: number, color: number, options?: PlaceOptions): this {

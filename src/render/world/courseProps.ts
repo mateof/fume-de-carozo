@@ -5,7 +5,7 @@ import type { Track } from '../../sim/track/types';
 import type { RaceState } from '../../sim/types';
 import { placeInstances, type Spot } from '../core/instances';
 import { linearColor, PALETTE } from '../core/palette';
-import { bollard, crate, forklift, gantryFrame, graniteBlock, hangingBuoy, ramp, turboPaint } from './shapes/course';
+import { bollard, crate, gantryFrame, graniteBlock, hangingBuoy, palletTruck, ramp, turboPaint } from './shapes/course';
 
 const LIGHTS_PER_STEP = 4;
 const LIGHT_STEPS = 3;
@@ -55,7 +55,7 @@ export class CourseProps {
     }
     definition.obstacles.forEach((item, index) => {
       if (!('period' in item)) return;
-      const mesh = new Mesh(item.kind === 'buoy' ? hangingBuoy() : forklift(), material);
+      const mesh = new Mesh(item.kind === 'buoy' ? hangingBuoy() : palletTruck(), material);
       mesh.castShadow = true;
       this.movers.push({ mesh, index });
       this.group.add(mesh);

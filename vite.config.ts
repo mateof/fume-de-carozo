@@ -9,7 +9,7 @@ export default defineConfig({
     target: 'es2022',
     modulePreload: false,
     cssCodeSplit: false,
-    chunkSizeWarningLimit: 900,
+    chunkSizeWarningLimit: 1200,
     rolldownOptions: { output: { format: 'iife' } },
   },
   test: { include: ['tests/**/*.test.ts'], testTimeout: 30000 },

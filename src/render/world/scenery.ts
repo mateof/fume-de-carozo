@@ -158,7 +158,7 @@ function addHarbour(group: Group, landscape: Landscape, material: Material): voi
   split(boats, hulls.length).forEach((spots, index) => group.add(placeInChunks(hulls[index], material, spots)));
 }
 
-function addCourseMarks(group: Group, track: Track, lamps: Lamp[], material: Material): void {
+function addCourseMarks(group: Group, track: Track, lamps: Lamp[], material: Material, lampMaterial: Material): void {
   const { main } = track;
   const boards: Spot[] = [];
   const port: Spot[] = [];
@@ -187,15 +187,22 @@ function addCourseMarks(group: Group, track: Track, lamps: Lamp[], material: Mat
   group.add(placeInChunks(cornerBoard(), material, boards.filter(clear)));
   group.add(placeInChunks(portBuoy(), material, port.filter(clear)));
   group.add(placeInChunks(starboardBuoy(), material, starboard.filter(clear)));
-  group.add(placeInChunks(lampPost(), material, lamps));
+  group.add(placeInChunks(lampPost(), lampMaterial, lamps));
 }
 
-export function createScenery(track: Track, landscape: Landscape, lamps: Lamp[], material: Material): Group {
+export function createScenery(
+  track: Track,
+  landscape: Landscape,
+  lamps: Lamp[],
+  material: Material,
+  marks: Material,
+  lampMaterial: Material,
+): Group {
   const group = new Group();
   addForest(group, landscape, material);
   addVillage(group, landscape, material);
   addHarbour(group, landscape, material);
-  addCourseMarks(group, track, lamps, material);
+  addCourseMarks(group, track, lamps, marks, lampMaterial);
   const tower = new Mesh(lighthouse(), material);
   tower.position.set(LIGHTHOUSE_SPOT.x, landscape.height(LIGHTHOUSE_SPOT.x, LIGHTHOUSE_SPOT.z), LIGHTHOUSE_SPOT.z);
   tower.castShadow = true;

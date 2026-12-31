@@ -1,3 +1,7 @@
+import type { TrackId } from './track/types';
+import type { VehicleId } from './vehicles';
+import type { WeatherId } from './weather';
+
 export type RoadName = 'main' | 'shortcut';
 
 export interface CarInput {
@@ -23,6 +27,7 @@ export interface DriftState {
 }
 
 export interface CarState {
+  vehicle: VehicleId;
   x: number;
   y: number;
   z: number;
@@ -83,7 +88,14 @@ export type SimEvent =
   | { type: 'lap'; car: number; lap: number; time: number; best: boolean }
   | { type: 'finish'; car: number };
 
+export interface RaceConditions {
+  track: TrackId;
+  weather: WeatherId;
+  windSeed: number;
+}
+
 export interface RaceState {
+  conditions: RaceConditions;
   tick: number;
   seed: number;
   laps: number;

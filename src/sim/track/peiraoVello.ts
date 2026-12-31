@@ -57,6 +57,15 @@ export const peiraoVello: TrackDefinition = {
     { road: 'main', distance: 838, lateral: 1.5, radius: 2.8 },
     { road: 'main', distance: 1382, lateral: -3.4, radius: 2.6 },
   ],
+  puddles: [
+    { road: 'main', distance: 150, lateral: -5.4, radius: 3.2 },
+    { road: 'main', distance: 365, lateral: -4.6, radius: 3 },
+    { road: 'main', distance: 480, lateral: 4.4, radius: 2.8 },
+    { road: 'main', distance: 680, lateral: -5, radius: 3.4 },
+    { road: 'main', distance: 900, lateral: 4.4, radius: 3 },
+    { road: 'main', distance: 1125, lateral: -5, radius: 3.4 },
+    { road: 'main', distance: 1240, lateral: 4.2, radius: 3 },
+  ],
   obstacles: [
     { kind: 'granite', road: 'main', distance: 262, lateral: 1.5, radius: 1.3, height: 1.2 },
     { kind: 'bollard', road: 'main', distance: 412, lateral: 5.2, radius: 0.7, height: 1.1 },

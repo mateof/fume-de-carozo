@@ -1,9 +1,13 @@
+import { HOUR_CHOICES, type HourChoice, SKY_CHOICES, type SkyChoice } from '../atmosphere/choices';
+import type { Entrant } from '../garage/appearance';
+import { parseGarage } from '../garage/parseGarage';
 import type { CameraMode } from '../render/CameraRig';
 import type { QualityChoice } from '../render/quality';
 import { QUALITY_CHOICES } from '../render/quality';
 import { type Bindings, parseBindings } from '../input/bindings';
 import { LANGUAGES, type Language } from '../i18n/messages';
 import { DIFFICULTIES, type Difficulty } from '../sim/ai/skill';
+import { type VehicleId, VEHICLES } from '../sim/vehicles';
 
 export type MotionChoice = 'auto' | 'on' | 'off';
 export const MOTION_CHOICES: readonly MotionChoice[] = ['auto', 'on', 'off'];
@@ -30,6 +34,8 @@ export interface Settings {
   accelerator: AcceleratorChoice;
   touchPad: TouchPadChoice;
   screen: ScreenChoice;
+  hour: HourChoice;
+  sky: SkyChoice;
 }
 
 export interface SavedGamepad {
@@ -40,12 +46,15 @@ export interface SavedGamepad {
 export interface Records {
   race: number | null;
   lap: number | null;
+  raceVehicle?: VehicleId;
+  lapVehicle?: VehicleId;
 }
 
 export interface Profile {
   settings: Settings;
   records: Record<Difficulty, Records>;
   gamepads: SavedGamepad[];
+  garage: Entrant;
 }
 
 export interface KeyValueStore {
@@ -70,9 +79,12 @@ export function defaultProfile(language: Language): Profile {
       accelerator: 'auto',
       touchPad: 'auto',
       screen: 'auto',
+      hour: 'usual',
+      sky: 'usual',
     },
     records: { easy: empty(), normal: empty(), hard: empty() },
     gamepads: [],
+    garage: parseGarage(null),
   };
 }
 
@@ -86,6 +98,16 @@ function oneOf<T extends string>(value: unknown, options: readonly T[], fallback
 
 function positiveOrNull(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null;
+}
+
+function parseRecords(entry: Record<string, unknown>): Records {
+  const vehicle = (value: unknown): VehicleId | undefined => VEHICLES.find((id) => id === value);
+  return {
+    race: positiveOrNull(entry.race),
+    lap: positiveOrNull(entry.lap),
+    raceVehicle: vehicle(entry.raceVehicle),
+    lapVehicle: vehicle(entry.lapVehicle),
+  };
 }
 
 function parseGamepads(value: unknown): SavedGamepad[] {
@@ -124,14 +146,16 @@ export function parseProfile(text: string | null, language: Language): Profile {
     accelerator: oneOf(settings.accelerator, ACCELERATOR_CHOICES, base.accelerator),
     touchPad: oneOf(settings.touchPad, TOUCH_PAD_CHOICES, base.touchPad),
     screen: oneOf(settings.screen, SCREEN_CHOICES, base.screen),
+    hour: oneOf(settings.hour, HOUR_CHOICES, base.hour),
+    sky: oneOf(settings.sky, SKY_CHOICES, base.sky),
   };
   const records = isObject(saved.records) ? saved.records : {};
   for (const difficulty of DIFFICULTIES) {
     const entry = records[difficulty];
-    if (!isObject(entry)) continue;
-    profile.records[difficulty] = { race: positiveOrNull(entry.race), lap: positiveOrNull(entry.lap) };
+    if (isObject(entry)) profile.records[difficulty] = parseRecords(entry);
   }
   profile.gamepads = parseGamepads(saved.gamepads);
+  profile.garage = parseGarage(saved.garage);
   return profile;
 }
 
@@ -180,12 +204,17 @@ export class ProfileStore {
     this.save();
   }
 
-  addResult(difficulty: Difficulty, race: number, lap: number | null): { race: boolean; lap: boolean } {
+  addResult(
+    difficulty: Difficulty,
+    race: number,
+    lap: number | null,
+    vehicle?: VehicleId,
+  ): { race: boolean; lap: boolean } {
     const records = this.profile.records[difficulty];
     const betterRace = records.race === null || race < records.race;
     const betterLap = lap !== null && (records.lap === null || lap < records.lap);
-    if (betterRace) records.race = race;
-    if (betterLap) records.lap = lap;
+    if (betterRace) Object.assign(records, { race, raceVehicle: vehicle });
+    if (betterLap) Object.assign(records, { lap, lapVehicle: vehicle });
     if (betterRace || betterLap) this.save();
     return { race: betterRace, lap: betterLap };
   }

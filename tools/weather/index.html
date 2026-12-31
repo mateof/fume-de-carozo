@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="gl">
+  <head>
+    <meta charset="utf-8" />
+    <title>Fume de Carozo: tempo e hora</title>
+    <style>
+      body {
+        display: grid;
+        justify-items: center;
+        gap: 1rem;
+        margin: 1rem;
+        background: #06151a;
+        color: #eef3e6;
+        font-family: system-ui, sans-serif;
+      }
+      canvas {
+        max-width: 100%;
+      }
+      form {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 1rem;
+      }
+      h2 {
+        margin: 0;
+        font-size: 1rem;
+      }
+    </style>
+  </head>
+  <body>
+    <h2>En carreira</h2>
+    <form id="controls">
+      <label>Tempo <select name="weather"></select></label>
+      <label>Hora <select name="hour"></select></label>
+      <label><input type="checkbox" name="calm" /> movemento reducido</label>
+      <label><input type="checkbox" name="sound" /> son</label>
+      <output id="gust"></output>
+    </form>
+    <canvas id="live"></canvas>
+    <h2>As 24 combinacións</h2>
+    <canvas id="sheet"></canvas>
+    <script type="module" src="./weather.ts"></script>
+  </body>
+</html>

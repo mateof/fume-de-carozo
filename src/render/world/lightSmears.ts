@@ -34,6 +34,7 @@ void main() {
 const SMEAR_FRAGMENT = `
 uniform sampler2D noiseMap;
 uniform float time;
+uniform float power;
 varying vec2 vUv;
 varying vec3 vTint;
 varying vec2 vGround;
@@ -42,7 +43,7 @@ void main() {
   float along = smoothstep(0.0, 0.12, vUv.y) * pow(max(1.0 - vUv.y, 0.0), 1.4);
   float broken = texture2D(noiseMap, vGround * 0.24 + vec2(0.0, time * 0.05)).g;
   float strength = pow(max(across, 0.0), 2.2) * along * smoothstep(0.25, 0.8, broken);
-  gl_FragColor = vec4(vTint * strength * 0.62, 1.0);
+  gl_FragColor = vec4(vTint * strength * 0.62 * power, 1.0);
 }`;
 
 const HALO_VERTEX = `
@@ -58,15 +59,17 @@ void main() {
 }`;
 
 const HALO_FRAGMENT = `
+uniform float power;
 varying vec3 vTint;
 void main() {
   float distance = length(gl_PointCoord - 0.5) * 2.0;
   float glow = pow(max(1.0 - distance, 0.0), 2.6);
-  gl_FragColor = vec4(vTint * glow * 0.42, 1.0);
+  gl_FragColor = vec4(vTint * glow * 0.42 * power, 1.0);
 }`;
 
 export interface LightSmears {
   group: Group;
+  setPower(lamps: number, wet: number, glare: number): void;
   update(time: number, pixelScale: number): void;
 }
 
@@ -84,7 +87,7 @@ export function createLightSmears(lamps: Lamp[], noise: Texture): LightSmears {
   const smearMaterial = new ShaderMaterial({
     vertexShader: SMEAR_VERTEX,
     fragmentShader: SMEAR_FRAGMENT,
-    uniforms: { time: { value: 0 }, noiseMap: { value: noise } },
+    uniforms: { time: { value: 0 }, power: { value: 1 }, noiseMap: { value: noise } },
     transparent: true,
     depthWrite: false,
     blending: AdditiveBlending,
@@ -102,7 +105,7 @@ export function createLightSmears(lamps: Lamp[], noise: Texture): LightSmears {
   const haloMaterial = new ShaderMaterial({
     vertexShader: HALO_VERTEX,
     fragmentShader: HALO_FRAGMENT,
-    uniforms: { pixelScale: { value: 1 } },
+    uniforms: { pixelScale: { value: 1 }, power: { value: 1 } },
     transparent: true,
     depthWrite: false,
     blending: AdditiveBlending,
@@ -111,6 +114,11 @@ export function createLightSmears(lamps: Lamp[], noise: Texture): LightSmears {
   group.add(smearMesh, new Points(halos, haloMaterial));
   return {
     group,
+    setPower(lamps, wet, glare) {
+      smearMaterial.uniforms.power.value = lamps * Math.min(wet, 1.4);
+      haloMaterial.uniforms.power.value = lamps * glare;
+      group.visible = lamps > 0.01;
+    },
     update(time, pixelScale) {
       smearMaterial.uniforms.time.value = time;
       haloMaterial.uniforms.pixelScale.value = pixelScale;

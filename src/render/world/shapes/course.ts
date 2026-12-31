@@ -19,6 +19,44 @@ export function cornerBoard(): BufferGeometry {
   return builder.build();
 }
 
+export function puddleSign(): BufferGeometry {
+  const builder = new ShapeBuilder();
+  builder.box([0.14, 2, 0.14], PALETTE.granite, { at: [0.12, 0.7, 0] });
+  builder.box([0.16, 1.7, 1.9], PALETTE.ink, { at: [0, 2.2, 0] });
+  for (const y of [1.85, 2.45]) {
+    for (let step = 0; step < 4; step++) {
+      builder.box([0.24, 0.2, 0.5], PALETTE.foam, {
+        at: [0, y, (step - 1.5) * 0.4],
+        turn: [step % 2 === 0 ? 0.65 : -0.65, 0, 0],
+        glow: 1.2,
+      });
+    }
+  }
+  return builder.build();
+}
+
+export function windsockPole(): BufferGeometry {
+  return new ShapeBuilder()
+    .cylinder(0.1, 0.16, 5.6, 6, PALETTE.graniteDark, { at: [0, 2.6, 0] })
+    .sphere(0.2, PALETTE.foam, { at: [0, 5.45, 0], glow: 0.6 })
+    .build();
+}
+
+export function windsockCloth(): BufferGeometry {
+  const builder = new ShapeBuilder();
+  const rings = 5;
+  const length = 0.68;
+  const widthAt = (ring: number): number => 0.52 - ring * 0.066;
+  for (let ring = 0; ring < rings; ring++) {
+    builder.cylinder(widthAt(ring), widthAt(ring + 1), length, 9, ring % 2 === 0 ? PALETTE.ember : PALETTE.foam, {
+      at: [(ring + 0.5) * length, 0, 0],
+      turn: [0, 0, Math.PI / 2],
+      glow: 0.7,
+    });
+  }
+  return builder.build();
+}
+
 export function gantryFrame(halfSpan: number): BufferGeometry {
   const builder = new ShapeBuilder();
   for (const side of [-1, 1]) {
@@ -128,15 +166,32 @@ export function hangingBuoy(): BufferGeometry {
     .build();
 }
 
-export function forklift(): BufferGeometry {
-  return new ShapeBuilder()
-    .box([2.3, 0.95, 1.6], PALETTE.maize, { at: [-0.1, 0.8, 0], glow: 0.25 })
-    .box([1, 0.35, 1.5], 0x26363a, { at: [-0.9, 1.45, 0] })
-    .box([1.3, 0.1, 1.5], 0x26363a, { at: [-0.2, 2.4, 0] })
-    .box([0.12, 2.4, 1.3], 0x26363a, { at: [1.15, 1.4, 0] })
-    .box([1.3, 0.1, 0.24], PALETTE.granite, { at: [1.8, 0.35, -0.4] })
-    .box([1.3, 0.1, 0.24], PALETTE.granite, { at: [1.8, 0.35, 0.4] })
-    .box([1.2, 0.9, 1.3], 0xd8742c, { at: [1.85, 0.85, 0] })
-    .sphere(0.24, PALETTE.ember, { at: [-0.2, 2.6, 0], glow: 5 })
-    .build();
+export function palletTruck(): BufferGeometry {
+  const builder = new ShapeBuilder()
+    .box([1.9, 0.16, 1.7], 0xa9793f, { at: [0.2, 0.34, 0] })
+    .box([1.9, 0.12, 1.7], 0xa9793f, { at: [0.2, 1.3, 0] })
+    .box([0.5, 0.9, 0.9], 0x26363a, { at: [-1.06, 0.6, 0] })
+    .rod(new Vector3(-1.1, 1, 0), new Vector3(-1.44, 1.7, 0), 0.07, 6, PALETTE.granite)
+    .box([0.12, 0.12, 0.7], 0x26363a, { at: [-1.44, 1.72, 0] })
+    .cylinder(0.2, 0.24, 0.3, 10, PALETTE.sodium, { at: [0.2, 2.42, 0], glow: 5 });
+  const boxes = [0xb98a55, 0xcfa56c, 0xa87a48];
+  for (const [level, y] of [0.82, 1.78].entries()) {
+    for (const [i, x] of [-0.28, 0.66].entries()) {
+      for (const [j, z] of [-0.42, 0.42].entries()) {
+        builder.box([0.88, 0.84, 0.78], boxes[(level + i + j) % 3], { at: [x, y, z] });
+        builder.box([0.9, 0.03, 0.12], PALETTE.foam, { at: [x, y + 0.42, z] });
+      }
+    }
+  }
+  const stripes = 6;
+  for (let i = 0; i < stripes; i++) {
+    const color = i % 2 === 0 ? PALETTE.maize : 0x11181b;
+    const glow = i % 2 === 0 ? 0.9 : 0;
+    const offset = -0.7 + i * 0.28;
+    for (const side of [-1, 1]) {
+      builder.box([0.32, 0.26, 0.06], color, { at: [0.2 + offset * 1.12, 0.36, side * 0.88], glow });
+      builder.box([0.06, 0.26, 0.28], color, { at: [0.2 + side * 0.98, 0.36, offset], glow });
+    }
+  }
+  return builder.build();
 }

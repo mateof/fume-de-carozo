@@ -16,6 +16,15 @@ export interface RampDefinition {
   width: number;
 }
 
+export type TrackId = 'peirao-vello';
+
+export interface PuddleDefinition {
+  road: RoadName;
+  distance: number;
+  lateral: number;
+  radius: number;
+}
+
 export interface OilDefinition {
   road: RoadName;
   distance: number;
@@ -62,7 +71,7 @@ export interface ShortcutDefinition {
 }
 
 export interface TrackDefinition {
-  id: string;
+  id: TrackId;
   laps: number;
   verge: number;
   points: RoadPoint[];
@@ -70,6 +79,7 @@ export interface TrackDefinition {
   shortcut: ShortcutDefinition;
   ramps: RampDefinition[];
   oils: OilDefinition[];
+  puddles: PuddleDefinition[];
   obstacles: ObstacleDefinition[];
   crates: CrateDefinition[];
 }

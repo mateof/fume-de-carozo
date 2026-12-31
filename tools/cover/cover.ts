@@ -1,20 +1,27 @@
 import { Vector3 } from 'three';
 import { RaceSession } from '../../src/game/RaceSession';
-import { PLAYER_ENTRANT, RIVAL_ENTRANTS } from '../../src/garage/appearance';
+import { PLAYER_ENTRANT } from '../../src/garage/appearance';
+import { gridWith, vehiclesOf } from '../../src/garage/grid';
 import { FONT_FAMILY, loadFont } from '../../src/lettering/loadFont';
 import { RaceView } from '../../src/render/RaceView';
-import { buildDrivingLines } from '../../src/sim/ai/drivingLine';
+import { buildRoutes } from '../../src/sim/ai/drivingLine';
 import { PLAYER_SLOT } from '../../src/sim/ai/field';
 import { IDLE_INPUT } from '../../src/sim/race';
 import { buildTrack } from '../../src/sim/track/buildTrack';
 import { peiraoVello } from '../../src/sim/track/peiraoVello';
 import { DT } from '../../src/sim/tuning';
+import type { VehicleId } from '../../src/sim/vehicles';
 import { drawIcon } from './icon';
 
 const WIDTH = 600;
 const HEIGHT = 800;
 const SCENE_FROM = 690;
 const MAX_TICKS = 60 * 60;
+const POSED_RIVALS: { vehicle: VehicleId; ahead: number; aside: number; lean: number }[] = [
+  { vehicle: 'furgoneta', ahead: -1.5, aside: 5.2, lean: 0.12 },
+  { vehicle: 'pota', ahead: 4.6, aside: 2.6, lean: -0.1 },
+  { vehicle: 'tractor', ahead: -7.5, aside: 2.4, lean: 0.1 },
+];
 
 function drawTitle(context: CanvasRenderingContext2D): void {
   const shade = context.createLinearGradient(0, 0, 0, 330);
@@ -47,13 +54,17 @@ async function drawCover(): Promise<void> {
   if (!cover || !save || !context) throw new Error('The cover page is incomplete');
   await loadFont();
   const track = buildTrack(peiraoVello);
-  const entrants = [...RIVAL_ENTRANTS];
-  entrants.splice(PLAYER_SLOT, 0, PLAYER_ENTRANT);
+  const entrants = gridWith(PLAYER_ENTRANT);
   const scene = document.createElement('canvas');
   const view = new RaceView(scene, track, entrants);
   view.setQuality('high');
   view.resize(WIDTH, HEIGHT);
-  const session = new RaceSession(track, buildDrivingLines(track), { difficulty: 'hard', seed: 2, withPlayer: false });
+  const session = new RaceSession(track, buildRoutes(track), {
+    difficulty: 'hard',
+    seed: 2,
+    withPlayer: false,
+    vehicles: vehiclesOf(entrants),
+  });
   const { cars } = session.state;
   for (let tick = 0; tick < MAX_TICKS; tick++) {
     const events = session.advance(DT * 1.0001, IDLE_INPUT);
@@ -62,6 +73,19 @@ async function drawCover(): Promise<void> {
     const player = cars[PLAYER_SLOT];
     if (player.progress > SCENE_FROM && player.drift.charge > 0.8) break;
   }
+  const poses = session.poses();
+  const lead = poses[PLAYER_SLOT];
+  const [cos, sin] = [Math.cos(lead.heading), Math.sin(lead.heading)];
+  for (const { vehicle, ahead, aside, lean } of POSED_RIVALS) {
+    const slot = entrants.findIndex((entrant) => entrant.car.vehicle === vehicle);
+    poses[slot] = {
+      ...lead,
+      x: lead.x + cos * ahead - sin * aside,
+      z: lead.z + sin * ahead + cos * aside,
+      heading: lead.heading + lean,
+    };
+  }
+  view.update(poses, session.state, session.inputs, session.obstacleTime, 0);
   const car = view.fleet.visuals[PLAYER_SLOT];
   const { camera, focus } = view.rig;
   const ahead = new Vector3(Math.cos(car.heading), 0, Math.sin(car.heading));

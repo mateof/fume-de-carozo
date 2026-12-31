@@ -6,7 +6,7 @@
 
 ## Galego
 
-Carreiras de coches vistas desde arriba, de noite e con chuvia miúda, ao carón dunha ría. Con derrapes, turbo, saltos, aceite e un atallo que cruza a auga. Xógase no navegador, con teclado, mando ou pantalla táctil.
+Carreiras vistas desde arriba, ao carón dunha ría, con doce vehículos, de noite ou de día e con calquera ceo. Con derrapes, turbo, saltos, aceite e un atallo que cruza a auga. Xógase no navegador, con teclado, mando ou pantalla táctil.
 
 «A fume de carozo» é ir a toda velocidade.
 
@@ -16,8 +16,16 @@ Tres voltas ao Peirao Vello contra sete rivais, en tres dificultades.
 
 - **Derrapa** nas curvas: canto máis aguantas, máis pulo levas ao soltar. O fume pasa de branco a amarelo e a laranxa.
 - **O turbo** é a mazorca de abaixo. Énchese soa co tempo e moito máis rápido derrapando.
-- **O atallo** salta sobre a auga. Sen turbo non chegas.
+- **O atallo** salta sobre a auga. Sen turbo non chegas: a marca verde da mazorca di canto precisa o teu vehículo.
 - **O aceite** quítache o agarre un momento. Mellor non virar.
+
+#### Garaxe
+
+Doce vehículos, todos dispoñibles desde o principio: Lura, Centola, Tractor, Tractoriño, Carretilla, Elevadora do peirao, Carro de vacas, Furgoneta do peixe, Dorna, Hórreo, Motocarro da feira e Pota do polbo. As barras de velocidade, aceleración, control e turbo mídense conducindo cada un na simulación do xogo. Podes cambiar a pintura, o debuxo, o casco, o mono, o número e o nome; o que elixes gárdase ao momento. Se colles o vehículo, o número ou a cor dun rival, cambia el.
+
+#### Hora e ceo
+
+En «Peirao Vello», no menú, elixes a hora (noite, amencer, día ou solpor) e o ceo (despexado, chuvia miúda, treboada, néboa, neve ou vento con area). O ceo cambia o agarre, e a treboada deixa pozas. Con vento, a frecha «Refacho» avisa de onde vai empuxar. «Habitual» é o propio da pista e «Ao chou» sorteao. Só as carreiras con hora e ceo habituais contan para as mellores marcas, tamén se os elixes a man; ao chou non contan.
 
 ### Controis
 
@@ -59,7 +67,7 @@ En Axustes, tamén desde a pausa:
 - **Mostrar**: automático (só cando tocas a pantalla), sempre ou nunca. O botón de pausa queda sempre.
 - **Pantalla**: automática ou apaisada. En apaisada o xogo tenta poñer o móbil deitado a pantalla completa; se non pode, debúxase xirado.
 
-Nos axustes tamén hai idioma, volume, calidade gráfica, cámara fixa e movemento reducido. Os axustes, os mandos e as mellores marcas gárdanse no navegador.
+Nos axustes tamén hai idioma, volume, calidade gráfica, cámara fixa e movemento reducido. Os axustes, os mandos, o garaxe e as mellores marcas gárdanse no navegador.
 
 ### Compilar
 
@@ -81,7 +89,7 @@ A portada e a icona debúxaas o propio xogo: con `npm run dev`, abre `/tools/cov
 
 ## Español
 
-Carreras de coches vistas desde arriba, de noche y con lluvia fina, junto a una ría. Con derrapes, turbo, saltos, aceite y un atajo que cruza el agua. Se juega en el navegador, con teclado, mando o pantalla táctil.
+Carreras vistas desde arriba, junto a una ría, con doce vehículos, de noche o de día y con cualquier cielo. Con derrapes, turbo, saltos, aceite y un atajo que cruza el agua. Se juega en el navegador, con teclado, mando o pantalla táctil.
 
 «A fume de carozo» es ir a toda velocidad.
 
@@ -91,8 +99,16 @@ Tres vueltas al Peirao Vello contra siete rivales, en tres dificultades.
 
 - **Derrapa** en las curvas: cuanto más aguantas, más impulso llevas al soltar. El humo pasa de blanco a amarillo y a naranja.
 - **El turbo** es la mazorca de abajo. Se llena sola con el tiempo y mucho más rápido derrapando.
-- **El atajo** salta sobre el agua. Sin turbo no llegas.
+- **El atajo** salta sobre el agua. Sin turbo no llegas: la marca verde de la mazorca dice cuánto necesita tu vehículo.
 - **El aceite** te quita el agarre un momento. Mejor no girar.
+
+#### Garaje
+
+Doce vehículos, todos disponibles desde el principio: Lura (calamar), Centola (centollo), Tractor, Tractoriño (tractorcito), Carretilla, Elevadora do peirao (carretilla elevadora), Carro de vacas, Furgoneta do peixe (del pescado), Dorna (barca), Hórreo (granero), Motocarro da feira (de la feria) y Pota do polbo (olla del pulpo). Las barras de velocidad, aceleración, control y turbo se miden conduciendo cada uno en la simulación del juego. Puedes cambiar la pintura, el dibujo, el casco, el mono, el número y el nombre; lo que eliges se guarda al momento. Si coges el vehículo, el número o el color de un rival, cambia él.
+
+#### Hora y cielo
+
+En «Peirao Vello», en el menú, eliges la hora (noche, amanecer, día o atardecer) y el cielo (despejado, lluvia fina, tormenta, niebla, nieve o viento con arena). El cielo cambia el agarre, y la tormenta deja charcos. Con viento, la flecha «Ráfaga» avisa de hacia dónde va a empujar. «Habitual» es lo propio de la pista y «Al azar» lo sortea. Solo las carreras con hora y cielo habituales cuentan para las mejores marcas, también si los eliges a mano; al azar no cuentan.
 
 ### Controles
 
@@ -134,7 +150,7 @@ En Ajustes, también desde la pausa:
 - **Mostrar**: automático (solo cuando tocas la pantalla), siempre o nunca. El botón de pausa se queda siempre.
 - **Pantalla**: automática o apaisada. En apaisada el juego intenta poner el móvil tumbado a pantalla completa; si no puede, se dibuja girado.
 
-En los ajustes también hay idioma, volumen, calidad gráfica, cámara fija y movimiento reducido. Los ajustes, los mandos y las mejores marcas se guardan en el navegador.
+En los ajustes también hay idioma, volumen, calidad gráfica, cámara fija y movimiento reducido. Los ajustes, los mandos, el garaje y las mejores marcas se guardan en el navegador.
 
 ### Compilar
 
@@ -156,7 +172,7 @@ La portada y el icono los dibuja el propio juego: con `npm run dev`, abre `/tool
 
 ## English
 
-Top-down car racing at night, in fine rain, beside a Galician estuary. With drifts, turbo, jumps, oil and a shortcut across the water. It runs in the browser with keyboard, gamepad or touch.
+Top-down racing beside a Galician estuary, with twelve vehicles, by night or day and under any sky. With drifts, turbo, jumps, oil and a shortcut across the water. It runs in the browser with keyboard, gamepad or touch.
 
 "A fume de carozo" is Galician for going flat out.
 
@@ -166,8 +182,16 @@ Three laps of Peirao Vello against seven rivals, at three difficulty levels.
 
 - **Drift** through corners: the longer you hold it, the bigger the push when you let go. The smoke turns from white to yellow to orange.
 - **Turbo** is the corn cob at the bottom. It refills over time, and much faster while drifting.
-- **The shortcut** jumps over the water. Without turbo you will not make it.
+- **The shortcut** jumps over the water. Without turbo you will not make it: the green mark on the cob shows how much your vehicle needs.
 - **Oil** takes your grip away for a moment. Better not to steer.
+
+#### Garage
+
+Twelve vehicles, all available from the start: Lura (squid), Centola (spider crab), Tractor, Tractoriño (garden tractor), Carretilla (wheelbarrow), Elevadora do peirao (forklift), Carro de vacas (cow cart), Furgoneta do peixe (fish van), Dorna (boat on wheels), Hórreo (granary on wheels), Motocarro da feira (market trike) and Pota do polbo (octopus pot). The speed, acceleration, handling and turbo bars are measured by driving each one in the game's simulation. You can change the paint, pattern, helmet, suit, number and name; every choice is saved at once. If you take a rival's vehicle, number or colour, the rival changes.
+
+#### Time and sky
+
+In "Peirao Vello", on the menu, you choose the time (night, dawn, day or sunset) and the sky (clear, drizzle, storm, fog, snow or sandy wind). The sky changes the grip, and storms leave puddles. In wind, the "Gust" arrow warns which way it will push. "Usual" is the track's own and "Random" draws one. Only races with the usual time and sky count for best times, also when you pick them by hand; random ones do not.
 
 ### Controls
 
@@ -209,7 +233,7 @@ In Settings, also from the pause screen:
 - **Show**: automatic (only when you touch the screen), always or never. The pause button always stays.
 - **Screen**: automatic or landscape. In landscape the game tries to lay the phone's screen down in full screen; if it cannot, it draws itself turned.
 
-Settings also cover language, volume, graphics quality, fixed camera and reduced motion. Settings, gamepads and best times are kept in the browser.
+Settings also cover language, volume, graphics quality, fixed camera and reduced motion. Settings, gamepads, the garage and best times are kept in the browser.
 
 ### Building
 

@@ -1,5 +1,7 @@
 import { angleDelta, approach, clamp, decay, lerp } from './math';
 import { advanceDrift, canStartDrift, cancelDrift, driftLevel, startDrift } from './drift';
+import type { Handling } from './handling';
+import { isInPuddle } from './puddles';
 import { groundHeight, isOnVerge, isOverWater } from './track/ground';
 import { locate, roadOf } from './track/locate';
 import type { Track } from './track/types';
@@ -14,22 +16,22 @@ export function forwardSpeedOf(car: CarState): number {
   return car.vx * Math.cos(car.heading) + car.vz * Math.sin(car.heading);
 }
 
-export function yawLimit(speed: number): number {
+export function yawLimit(speed: number, handling: Handling): number {
   const reach = clamp(Math.abs(speed) / STEERING.fullYawSpeed, 0, 1);
   const share = clamp(Math.abs(speed) / ENGINE.topSpeed, 0, 1.2);
-  return reach * lerp(STEERING.yawAtLowSpeed, STEERING.yawAtTopSpeed, share);
+  return reach * lerp(STEERING.yawAtLowSpeed, STEERING.yawAtTopSpeed, share) * handling.turn;
 }
 
-export function topSpeedOf(car: CarState, throttle: number): number {
-  if (car.onVerge && !car.turboActive) return ENGINE.vergeTopSpeed;
-  let top = ENGINE.topSpeed * throttle;
+export function topSpeedOf(car: CarState, throttle: number, handling: Handling): number {
+  if (car.onVerge && !car.turboActive) return handling.vergeTopSpeed;
+  let top = handling.topSpeed * throttle;
   if (car.drift.direction !== 0) top *= DRIFT.topSpeedFactor;
-  if (car.boostTime > 0) top = Math.max(top, ENGINE.topSpeed * BOOST.topSpeedFactor);
-  if (car.turboActive) top = ENGINE.topSpeed * TURBO.topSpeedFactor;
+  if (car.boostTime > 0) top = Math.max(top, handling.topSpeed * BOOST.topSpeedFactor);
+  if (car.turboActive) top = handling.turboTopSpeed;
   return car.onVerge ? top * 0.75 : top;
 }
 
-function updateTurbo(car: CarState, input: CarInput, index: number, events: SimEvent[]): void {
+function updateTurbo(car: CarState, input: CarInput, handling: Handling, index: number, events: SimEvent[]): void {
   if (!input.turbo || car.turbo <= 0) {
     car.turboActive = false;
   } else if (!car.turboActive && car.turbo >= TURBO.minToStart && !car.airborne) {
@@ -37,25 +39,25 @@ function updateTurbo(car: CarState, input: CarInput, index: number, events: SimE
     events.push({ type: 'turboStart', car: index });
   }
   if (car.airborne) return;
-  const change = car.turboActive ? -TURBO.drain : TURBO.recharge;
+  const change = car.turboActive ? -handling.turboDrain : handling.turboRecharge;
   car.turbo = clamp(car.turbo + change * DT, 0, 1);
 }
 
-function longitudinalSpeed(car: CarState, input: CarInput, forward: number): number {
+function longitudinalSpeed(car: CarState, input: CarInput, forward: number, handling: Handling): number {
   const powered = Math.max(input.throttle, car.turboActive || car.boostTime > 0 ? 1 : 0);
-  const top = topSpeedOf(car, Math.max(input.throttle, 0.01));
+  const top = topSpeedOf(car, Math.max(input.throttle, 0.01), handling);
   if (input.brake > 0 && !car.turboActive) {
-    if (forward > 0.5) return Math.max(0, forward - ENGINE.brake * input.brake * DT);
+    if (forward > 0.5) return Math.max(0, forward - handling.brake * input.brake * DT);
     return Math.max(-ENGINE.reverseTopSpeed * input.brake, forward - ENGINE.reverseAcceleration * DT);
   }
   if (powered > 0 && forward < top) {
-    let push = ENGINE.acceleration * powered;
+    let push = handling.acceleration * powered;
     if (car.boostTime > 0) push += BOOST.acceleration;
     if (car.turboActive) push += TURBO.acceleration;
     const headroom = 1 - Math.pow(clamp(forward / top, 0, 1), 3);
     return Math.min(top, forward + push * headroom * DT);
   }
-  const full = topSpeedOf(car, 1);
+  const full = topSpeedOf(car, 1, handling);
   const drag = car.onVerge ? ENGINE.vergeDrag : ENGINE.overspeedDrag;
   const held = forward > full ? full + (forward - full) * decay(drag, DT) : forward;
   const extra = car.onVerge ? ENGINE.coastDrag * 2 : ENGINE.coastDrag;
@@ -64,7 +66,11 @@ function longitudinalSpeed(car: CarState, input: CarInput, forward: number): num
   return forward > full ? lerp(coasting, held, powered) : Math.max(top, coasting);
 }
 
-function atFork(track: Track, car: CarState): boolean {
+function speedThroughWater(car: CarState, input: CarInput, forward: number, handling: Handling): number {
+  return longitudinalSpeed(car, input, forward, handling) * decay(handling.waterDrag, DT);
+}
+
+export function atFork(track: Track, car: CarState): boolean {
   const { leavesAt } = track.definition.shortcut;
   return car.place.road === 'main' && Math.abs(car.place.distance - leavesAt) < STEERING.forkFreedom;
 }
@@ -77,20 +83,33 @@ function roadAlignment(track: Track, car: CarState, forward: number): number {
   return error * STEERING.roadAlign * (1 - Math.abs(car.steer));
 }
 
-function steerWithGrip(track: Track, car: CarState, input: CarInput, forward: number, lateral: number): void {
+function gripOf(car: CarState, handling: Handling): number {
+  if (car.oilTime > 0) return GRIP.oil;
+  if (car.driftRecovery > 0) return handling.recoveryGrip;
+  return car.onVerge ? handling.vergeGrip : handling.roadGrip;
+}
+
+function steerWithGrip(
+  track: Track,
+  car: CarState,
+  input: CarInput,
+  handling: Handling,
+  forward: number,
+  lateral: number,
+): void {
   const oily = car.oilTime > 0;
   const steering = oily ? car.steer * OIL.steerFactor : car.steer;
   const reversing = forward < 0 ? -1 : 1;
-  let wantedYaw = steering * yawLimit(forward) * reversing;
+  let wantedYaw = steering * yawLimit(forward, handling) * reversing;
   if (oily) wantedYaw += car.oilWobble * OIL.wobble * Math.sin((1 - car.oilTime / OIL.duration) * Math.PI * 2);
   else wantedYaw += roadAlignment(track, car, forward);
   car.yawRate = lerp(wantedYaw, car.yawRate, decay(STEERING.yawResponse, DT));
   car.heading += car.yawRate * DT;
 
-  const pushed = longitudinalSpeed(car, input, forward);
+  const pushed = speedThroughWater(car, input, forward, handling);
   const scrub = STEERING.cornerScrub * Math.abs(car.steer) * clamp(forward / ENGINE.topSpeed, 0, 1) ** 2;
   const drive = pushed > 0 && !oily ? Math.max(0, pushed - scrub * DT) : pushed;
-  const grip = oily ? GRIP.oil : car.driftRecovery > 0 ? GRIP.recovery : car.onVerge ? GRIP.verge : GRIP.road;
+  const grip = gripOf(car, handling);
   const speed = Math.hypot(drive, lateral);
 
   if (drive > 1 && Math.abs(lateral) < drive * 1.5) {
@@ -119,7 +138,14 @@ function releaseDrift(car: CarState, index: number, events: SimEvent[]): void {
   events.push({ type: 'driftBoost', car: index, level });
 }
 
-function driveOnGround(track: Track, car: CarState, input: CarInput, index: number, events: SimEvent[]): void {
+function driveOnGround(
+  track: Track,
+  car: CarState,
+  input: CarInput,
+  handling: Handling,
+  index: number,
+  events: SimEvent[],
+): void {
   const cos = Math.cos(car.heading);
   const sin = Math.sin(car.heading);
   const forward = car.vx * cos + car.vz * sin;
@@ -136,9 +162,9 @@ function driveOnGround(track: Track, car: CarState, input: CarInput, index: numb
 
   if (car.drift.direction !== 0) {
     const speed = speedOf(car);
-    advanceDrift(car, input, longitudinalSpeed(car, input, speed));
+    advanceDrift(car, input, speedThroughWater(car, input, speed, handling), handling);
   } else {
-    steerWithGrip(track, car, input, forward, lateral);
+    steerWithGrip(track, car, input, handling, forward, lateral);
   }
 }
 
@@ -204,6 +230,7 @@ export function stepVehicle(
   track: Track,
   car: CarState,
   input: CarInput,
+  handling: Handling,
   index: number,
   events: SimEvent[],
 ): void {
@@ -211,9 +238,10 @@ export function stepVehicle(
   const settling = Math.abs(wanted) < Math.abs(car.steer) || wanted * car.steer < 0;
   car.steer = approach(car.steer, wanted, (settling ? STEERING.release : STEERING.response) * DT);
 
-  updateTurbo(car, input, index, events);
+  const felt = handling.soaked && isInPuddle(track, car) ? handling.soaked : handling;
+  updateTurbo(car, input, felt, index, events);
   if (car.airborne) steerInAir(car);
-  else driveOnGround(track, car, input, index, events);
+  else driveOnGround(track, car, input, felt, index, events);
 
   car.boostTime = Math.max(0, car.boostTime - DT);
   car.driftRecovery = Math.max(0, car.driftRecovery - DT);

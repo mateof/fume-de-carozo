@@ -1,0 +1,62 @@
+import { buildRoutes } from '../../src/sim/ai/drivingLine';
+import { buildTrack } from '../../src/sim/track/buildTrack';
+import { peiraoVello } from '../../src/sim/track/peiraoVello';
+import { VEHICLE_SPECS, VEHICLES, type VehicleId } from '../../src/sim/vehicles';
+import { WEATHERS } from '../../src/sim/weather';
+import { PILOTS, raceAlone } from './measure';
+
+const TRACKS = [peiraoVello];
+const SEEDS = (process.argv[2] ?? '1,2,3').split(',').map(Number);
+const TIME_PER_TOP_SPEED = 1.1;
+
+function mean(values: number[]): number {
+  return values.reduce((sum, value) => sum + value, 0) / values.length;
+}
+
+function percent(share: number): string {
+  return `${share >= 0 ? '+' : ''}${(share * 100).toFixed(2)}`;
+}
+
+function measurePilot(pilot: keyof typeof PILOTS): Record<string, string | number>[] {
+  const relative = new Map<VehicleId, number[]>(VEHICLES.map((vehicle) => [vehicle, []]));
+  const rows = new Map<VehicleId, Record<string, string | number>>(VEHICLES.map((vehicle) => [vehicle, {}]));
+  const podiums = new Map<VehicleId, number>(VEHICLES.map((vehicle) => [vehicle, 0]));
+  const falls = new Map<VehicleId, number>(VEHICLES.map((vehicle) => [vehicle, 0]));
+  for (const definition of TRACKS) {
+    const track = buildTrack(definition);
+    const routes = buildRoutes(track);
+    for (const weather of WEATHERS) {
+      const times = VEHICLES.map((vehicle) => {
+        const results = SEEDS.map((seed) => raceAlone(track, routes, vehicle, weather, PILOTS[pilot], seed));
+        falls.set(vehicle, falls.get(vehicle)! + results.reduce((sum, result) => sum + result.falls, 0));
+        return { vehicle, time: mean(results.map((result) => result.time)) };
+      }).sort((a, b) => a.time - b.time);
+      const average = mean(times.map(({ time }) => time));
+      times.forEach(({ vehicle, time }, place) => {
+        rows.get(vehicle)![`${definition.id} ${weather}`] = `${time.toFixed(2)} (${place + 1})`;
+        relative.get(vehicle)!.push(time / average - 1);
+        if (place < 3) podiums.set(vehicle, podiums.get(vehicle)! + 1);
+      });
+    }
+  }
+  return VEHICLES.map((vehicle) => {
+    const share = mean(relative.get(vehicle)!);
+    const { topSpeed } = VEHICLE_SPECS[vehicle];
+    return {
+      vehicle,
+      ...rows.get(vehicle)!,
+      'mean %': percent(share),
+      top3: podiums.get(vehicle)!,
+      falls: falls.get(vehicle)!,
+      topSpeed,
+      'even topSpeed': (topSpeed * (1 + share / TIME_PER_TOP_SPEED)).toFixed(3),
+    };
+  }).sort((a, b) => Number(a['mean %']) - Number(b['mean %']));
+}
+
+for (const pilot of Object.keys(PILOTS) as (keyof typeof PILOTS)[]) {
+  const table = measurePilot(pilot);
+  const spread = Number(table[table.length - 1]['mean %']) - Number(table[0]['mean %']);
+  console.log(`\n${pilot} driver, best to worst ${spread.toFixed(2)} %`);
+  console.table(table);
+}

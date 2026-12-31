@@ -1,10 +1,17 @@
 import { clamp } from '../sim/math';
+import type { Track } from '../sim/track/types';
 import type { CarInput, CarState, RaceState, SimEvent } from '../sim/types';
 import { forwardSpeedOf, speedOf } from '../sim/vehicle';
-import { engineNote, EngineVoice } from './engineSound';
+import { ambienceAt, WeatherNoises } from './ambience';
+import { EngineVoice, noteOf } from './engineSound';
+import type { HissOptions, Instrument, ToneOptions } from './sounds';
+import { axleStrain, VehicleNoises } from './vehicleNoises';
 
 const RIVAL_VOICES = 2;
 const HEARING_DISTANCE = 42;
+const NOISE_SECONDS = 2;
+const LONGEST_STEP = 0.1;
+const CLEAN_LEVEL = 0.8;
 
 type NoiseBand = { type: BiquadFilterType; frequency: number; q: number };
 
@@ -17,6 +24,8 @@ interface Graph {
   context: AudioContext;
   master: GainNode;
   effects: GainNode;
+  air: BiquadFilterNode;
+  axle: NoiseLoop & { note: OscillatorNode };
   noise: AudioBuffer;
   player: EngineVoice;
   rivals: EngineVoice[];
@@ -24,10 +33,12 @@ interface Graph {
   rush: NoiseLoop;
   rain: NoiseLoop;
   verge: NoiseLoop;
+  wind: NoiseLoop;
+  crunch: NoiseLoop;
 }
 
 function noiseBuffer(context: AudioContext): AudioBuffer {
-  const buffer = context.createBuffer(1, context.sampleRate * 2, context.sampleRate);
+  const buffer = context.createBuffer(1, context.sampleRate * NOISE_SECONDS, context.sampleRate);
   const data = buffer.getChannelData(0);
   for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
   return buffer;
@@ -39,13 +50,27 @@ function driveCurve(): Float32Array<ArrayBuffer> {
   return curve;
 }
 
-export class GameAudio {
+export function ceilingCurve(): Float32Array<ArrayBuffer> {
+  const curve = new Float32Array(1025);
+  for (let i = 0; i < curve.length; i++) {
+    const level = i / 512 - 1;
+    const over = Math.max(0, Math.abs(level) - CLEAN_LEVEL);
+    curve[i] = Math.sign(level) * (Math.min(Math.abs(level), CLEAN_LEVEL) + over * 0.7);
+  }
+  return curve;
+}
+
+export class GameAudio implements Instrument {
   private graph: Graph | null = null;
   private volume = 0.7;
   private muted = false;
   private failed = false;
   private away = false;
   private awake = true;
+  private heardAt = 0;
+  private readonly weather = new WeatherNoises(this);
+  private readonly playerNoises = new VehicleNoises(this);
+  private readonly rivalNoises = new WeakMap<CarState, VehicleNoises>();
 
   unlock(): void {
     if (this.failed) return;
@@ -92,7 +117,9 @@ export class GameAudio {
     const context = new AudioContext({ latencyHint: 'interactive' });
     const master = new GainNode(context, { gain: 0 });
     const limiter = new DynamicsCompressorNode(context, { threshold: -14, ratio: 8, attack: 0.004, release: 0.16 });
-    master.connect(limiter).connect(context.destination);
+    const air = new BiquadFilterNode(context, { type: 'lowpass', frequency: 20000, Q: 0.4 });
+    const ceiling = new WaveShaperNode(context, { curve: ceilingCurve() });
+    master.connect(air).connect(limiter).connect(ceiling).connect(context.destination);
     const effects = new GainNode(context, { gain: 1 });
     effects.connect(master);
     const noise = noiseBuffer(context);
@@ -105,17 +132,26 @@ export class GameAudio {
       source.start(0, Math.random());
       return { gain, filter };
     };
+    const axleNote = new OscillatorNode(context, { type: 'sawtooth', frequency: 540 });
+    const axleFilter = new BiquadFilterNode(context, { type: 'bandpass', frequency: 1080, Q: 6 });
+    const axleGain = new GainNode(context, { gain: 0 });
+    axleNote.connect(axleFilter).connect(axleGain).connect(master);
+    axleNote.start();
     return {
       context,
       master,
+      air,
+      axle: { note: axleNote, filter: axleFilter, gain: axleGain },
       effects,
       noise,
-      player: new EngineVoice(context, master, curve, 1),
-      rivals: Array.from({ length: RIVAL_VOICES }, (_, i) => new EngineVoice(context, master, curve, 0.84 + i * 0.1)),
+      player: new EngineVoice(context, master, curve),
+      rivals: Array.from({ length: RIVAL_VOICES }, () => new EngineVoice(context, master, curve)),
       squeal: loop({ type: 'bandpass', frequency: 1100, q: 5 }),
       rush: loop({ type: 'bandpass', frequency: 700, q: 0.8 }),
       rain: loop({ type: 'lowpass', frequency: 950, q: 0.3 }),
       verge: loop({ type: 'lowpass', frequency: 240, q: 1 }),
+      wind: loop({ type: 'bandpass', frequency: 520, q: 7 }),
+      crunch: loop({ type: 'bandpass', frequency: 1900, q: 1.4 }),
     };
   }
 
@@ -128,10 +164,19 @@ export class GameAudio {
     this.settle();
   }
 
-  update(state: RaceState, playerIndex: number, input: CarInput, active: boolean, bearing: number): void {
+  update(
+    track: Track,
+    state: RaceState,
+    playerIndex: number,
+    input: CarInput,
+    active: boolean,
+    bearing: number,
+  ): void {
     if (!this.graph || !this.playing) return;
-    const { context, player, rivals, squeal, rush, rain, verge } = this.graph;
+    const { context, player, rivals, squeal, rush, rain, verge, wind, crunch, air, axle } = this.graph;
     const now = context.currentTime;
+    const elapsed = clamp(now - this.heardAt, 0, LONGEST_STEP);
+    this.heardAt = now;
     const set = (param: AudioParam, value: number, ease = 0.06): void => {
       param.setTargetAtTime(value, now, ease);
     };
@@ -141,7 +186,11 @@ export class GameAudio {
     const waiting = state.phase === 'countdown';
     const revving = waiting ? input.throttle * 16 : Math.abs(forwardSpeedOf(car));
     const throttle = Math.max(input.throttle, car.turboActive ? 1 : 0);
-    player.set(engineNote(revving, throttle, car.airborne), racing ? 0.19 : 0, throttle, 0);
+    player.become(car.vehicle);
+    player.set(noteOf(car.vehicle, revving, throttle, car.airborne), racing ? 0.19 : 0, throttle, 0);
+
+    this.playerNoises.update(car, throttle, racing ? 1 : 0, elapsed);
+    let strain = racing ? axleStrain(car) : 0;
 
     const near = active ? this.nearestRivals(state, playerIndex) : [];
     rivals.forEach((voice, index) => {
@@ -150,10 +199,17 @@ export class GameAudio {
         voice.set({ gear: 0, revs: 0.3 }, 0, 0, 0);
         return;
       }
+      const { vehicle, airborne } = rival.car;
       const angle = Math.atan2(rival.car.z - car.z, rival.car.x - car.x) - bearing;
       const loudness = (1 - rival.distance / HEARING_DISTANCE) ** 2 * 0.1;
-      voice.set(engineNote(speedOf(rival.car), 0.8, rival.car.airborne), loudness, 0.8, Math.sin(angle) * 0.8);
+      voice.become(vehicle);
+      voice.set(noteOf(vehicle, speedOf(rival.car), 0.8, airborne), loudness, 0.8, Math.sin(angle) * 0.8);
+      const closeness = loudness * 5;
+      this.noisesOf(rival.car).update(rival.car, 0.8, closeness, elapsed);
+      strain = Math.max(strain, axleStrain(rival.car) * closeness);
     });
+    set(axle.gain.gain, strain * 0.05, 0.09);
+    set(axle.note.frequency, 500 + speed * 2.4 + strain * 60 + Math.sin(now * 5.3) * 16, 0.05);
 
     const sliding = car.drift.direction !== 0 && !car.airborne && active;
     set(squeal.gain.gain, sliding ? 0.2 : car.oilTime > 0 && active ? 0.09 : 0, 0.04);
@@ -161,8 +217,23 @@ export class GameAudio {
     const boosting = (car.turboActive || car.boostTime > 0) && active;
     set(rush.gain.gain, active ? (boosting ? 0.34 : clamp(speed / 64, 0, 1) ** 2 * 0.1) : 0, boosting ? 0.03 : 0.16);
     set(rush.filter.frequency, boosting ? 1500 : 420 + speed * 7, 0.12);
-    set(rain.gain.gain, active ? 0.05 : 0.025, 0.4);
+    const ambience = ambienceAt(state, speed);
+    set(rain.gain.gain, active ? ambience.bed : ambience.bedAway, 0.4);
+    set(rain.filter.frequency, ambience.bedPitch, 0.4);
+    set(wind.gain.gain, active ? ambience.wind : ambience.wind * 0.4, 0.2);
+    set(wind.filter.frequency, ambience.windPitch, 0.25);
+    set(crunch.gain.gain, active && !car.airborne ? ambience.crunch : 0);
+    set(air.frequency, ambience.openness, 0.4);
+    if (active) this.weather.update(track, state, car, speed);
     set(verge.gain.gain, car.onVerge && active && !car.airborne ? clamp(speed / 25, 0, 1) * 0.4 : 0);
+  }
+
+  private noisesOf(rival: CarState): VehicleNoises {
+    const known = this.rivalNoises.get(rival);
+    if (known) return known;
+    const noises = new VehicleNoises(this);
+    this.rivalNoises.set(rival, noises);
+    return noises;
   }
 
   private nearestRivals(state: RaceState, playerIndex: number): { car: CarState; distance: number }[] {
@@ -175,7 +246,7 @@ export class GameAudio {
       .slice(0, RIVAL_VOICES);
   }
 
-  private tone(options: { from: number; to?: number; length: number; volume: number; type?: OscillatorType; delay?: number }): void {
+  tone(options: ToneOptions): void {
     if (!this.graph || !this.playing) return;
     const { context, effects } = this.graph;
     const { from, to = from, length, volume, type = 'triangle', delay = 0 } = options;
@@ -188,16 +259,17 @@ export class GameAudio {
     gain.gain.linearRampToValueAtTime(volume, start + 0.012);
     gain.gain.exponentialRampToValueAtTime(0.0008, start + length);
     oscillator.connect(gain).connect(effects);
+    oscillator.onended = () => gain.disconnect();
     oscillator.start(start);
     oscillator.stop(start + length + 0.02);
   }
 
-  private hiss(options: { from: number; to: number; length: number; volume: number; q?: number; type?: BiquadFilterType }): void {
+  hiss(options: HissOptions): void {
     if (!this.graph || !this.playing) return;
     const { context, effects, noise } = this.graph;
-    const { from, to, length, volume, q = 0.9, type = 'bandpass' } = options;
-    const start = context.currentTime;
-    const source = new AudioBufferSourceNode(context, { buffer: noise });
+    const { from, to, length, volume, q = 0.9, type = 'bandpass', delay = 0 } = options;
+    const start = context.currentTime + delay;
+    const source = new AudioBufferSourceNode(context, { buffer: noise, loop: length > NOISE_SECONDS / 2 });
     const filter = new BiquadFilterNode(context, { type, frequency: from, Q: q });
     filter.frequency.setValueAtTime(from, start);
     filter.frequency.exponentialRampToValueAtTime(to, start + length);
@@ -205,6 +277,7 @@ export class GameAudio {
     gain.gain.setValueAtTime(volume, start);
     gain.gain.exponentialRampToValueAtTime(0.0008, start + length);
     source.connect(filter).connect(gain).connect(effects);
+    source.onended = () => gain.disconnect();
     source.start(start, Math.random(), length + 0.05);
   }
 

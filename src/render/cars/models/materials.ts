@@ -1,0 +1,10 @@
+export const RUBBER = 0x0b0f11;
+export const TYRE = 0x2b3437;
+export const GLASS = 0x0c1d26;
+export const LAMP = 0xfff3cf;
+export const PLATE = 0xf3f1e4;
+export const STEEL = 0xc3ced0;
+export const IRON = 0x4d5a5f;
+export const WOOD_LIGHT = 0xb98550;
+export const WOOD = 0x94633a;
+export const WOOD_DARK = 0x4e3322;

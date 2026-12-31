@@ -13,7 +13,7 @@ export class Stage {
   private lockedOrientation = false;
   private openedFullscreen = false;
   private readonly handheld = window.matchMedia('(pointer: coarse)');
-  private dragged: { pointer: number; screen: HTMLElement; at: number } | null = null;
+  private dragged: { pointer: number; area: HTMLElement; x: number; y: number } | null = null;
   private slid: { pointer: number; slider: HTMLInputElement } | null = null;
 
   constructor(private readonly root: HTMLElement) {
@@ -116,8 +116,8 @@ export class Stage {
       this.slide(event);
       return;
     }
-    const screen = event.target.closest<HTMLElement>('.screen');
-    if (screen) this.dragged = { pointer: event.pointerId, screen, at: event.clientX };
+    const area = event.target.closest<HTMLElement>('.scrolls') ?? event.target.closest<HTMLElement>('.screen');
+    if (area) this.dragged = { pointer: event.pointerId, area, x: event.clientX, y: event.clientY };
   }
 
   private slide(event: PointerEvent): void {
@@ -132,7 +132,9 @@ export class Stage {
   private drag(event: PointerEvent): void {
     this.slide(event);
     if (event.pointerId !== this.dragged?.pointer) return;
-    this.dragged.screen.scrollTop += event.clientX - this.dragged.at;
-    this.dragged.at = event.clientX;
+    const { area, x, y } = this.dragged;
+    area.scrollTop += event.clientX - x;
+    area.scrollLeft -= event.clientY - y;
+    Object.assign(this.dragged, { x: event.clientX, y: event.clientY });
   }
 }

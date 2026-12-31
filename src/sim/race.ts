@@ -1,3 +1,4 @@
+import { handlingOf } from './handling';
 import { applyOil } from './oil';
 import { collideCars, collideWithCrates, collideWithObstacles, collideWithRamps, collideWithWalls } from './collisions';
 import { passGates, updateProgress } from './gates';
@@ -7,6 +8,9 @@ import { placeOnRoad, pointAt, roadOf } from './track/locate';
 import type { Track } from './track/types';
 import { COUNTDOWN_SECONDS, DT, TICK_RATE, TURBO, WRONG_WAY_DELAY } from './tuning';
 import type { CarInput, CarState, RaceState } from './types';
+import type { VehicleId } from './vehicles';
+import type { WeatherId } from './weather';
+import { pushSideways, windAt, type Wind } from './wind';
 import { isSubmerged, speedOf, stepVehicle } from './vehicle';
 
 const GRID_START = -8;
@@ -22,11 +26,12 @@ export const IDLE_INPUT: CarInput = {
   rescue: false,
 };
 
-function createCar(track: Track, slot: number): CarState {
+function createCar(track: Track, slot: number, vehicle: VehicleId): CarState {
   const start = GRID_START - slot * GRID_ROW_SPACING;
   const spot = pointAt(track.main, start, slot % 2 === 0 ? -GRID_LATERAL : GRID_LATERAL);
   const place = placeOnRoad(track.main, spot.x, spot.z, null);
   const car: CarState = {
+    vehicle,
     x: spot.x,
     y: groundHeight(track, place),
     z: spot.z,
@@ -70,16 +75,24 @@ export interface RaceOptions {
   seed: number;
   cars: number;
   laps?: number;
+  vehicles?: readonly VehicleId[];
+  weather?: WeatherId;
+  windSeed?: number;
 }
 
 export function createRace(track: Track, options: RaceOptions): RaceState {
   return {
+    conditions: {
+      track: track.definition.id,
+      weather: options.weather ?? 'drizzle',
+      windSeed: (options.windSeed ?? options.seed) | 0,
+    },
     tick: 0,
     seed: options.seed | 0,
     laps: options.laps ?? track.definition.laps,
     phase: 'countdown',
     time: 0,
-    cars: Array.from({ length: options.cars }, (_, slot) => createCar(track, slot)),
+    cars: Array.from({ length: options.cars }, (_, slot) => createCar(track, slot, options.vehicles?.[slot] ?? 'lura')),
     crates: track.definition.crates.map(() => ({ hiddenFor: 0 })),
     events: [],
   };
@@ -105,7 +118,7 @@ function stepCountdown(state: RaceState): void {
   }
 }
 
-function stepCar(track: Track, state: RaceState, index: number, input: CarInput): void {
+function stepCar(track: Track, state: RaceState, index: number, input: CarInput, wind: Wind): void {
   const car = state.cars[index];
   if (holdAfterRescue(car)) return;
   if (car.sinkTime > 0) {
@@ -116,7 +129,9 @@ function stepCar(track: Track, state: RaceState, index: number, input: CarInput)
     rescue(track, car, index, state.events);
     return;
   }
-  stepVehicle(track, car, input, index, state.events);
+  const handling = handlingOf(car.vehicle, state.conditions.weather);
+  if (handling.gust > 0) pushSideways(track, car, wind, handling);
+  stepVehicle(track, car, input, handling, index, state.events);
   if (isSubmerged(track, car)) {
     startSinking(car);
     state.events.push({ type: 'splash', car: index });
@@ -131,7 +146,8 @@ export function stepRace(track: Track, state: RaceState, inputs: CarInput[]): vo
     return;
   }
   const before = state.cars.map((car) => ({ x: car.x, z: car.z }));
-  state.cars.forEach((_, index) => stepCar(track, state, index, inputs[index] ?? IDLE_INPUT));
+  const wind = windAt(state.conditions.windSeed, state.tick);
+  state.cars.forEach((_, index) => stepCar(track, state, index, inputs[index] ?? IDLE_INPUT, wind));
   collideCars(state);
   collideWithObstacles(track, state);
   collideWithCrates(track, state);

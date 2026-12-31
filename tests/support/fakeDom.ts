@@ -26,6 +26,7 @@ export class FakeElement extends EventTarget {
   checked = false;
   value = '';
   scrollTop = 0;
+  scrollLeft = 0;
 
   constructor(readonly tag: string) {
     super();
@@ -66,6 +67,10 @@ export class FakeElement extends EventTarget {
     this.attributes.set(name, value);
     if (name === 'class') this.className = value;
     if (name === 'hidden') this.hidden = true;
+  }
+
+  getAttribute(name: string): string | null {
+    return this.attributes.get(name) ?? null;
   }
 
   append(...nodes: (FakeElement | string)[]): void {
@@ -127,6 +132,16 @@ export class FakeElement extends EventTarget {
 
 class FakeInput extends FakeElement {}
 
+export class FakeResizeObserver {
+  static readonly created: FakeResizeObserver[] = [];
+
+  constructor(readonly notify: () => void) {
+    FakeResizeObserver.created.push(this);
+  }
+
+  observe(): void {}
+}
+
 export class FakeDocument extends EventTarget {
   hidden = false;
   activeElement: FakeElement | null = null;
@@ -155,6 +170,7 @@ export function installFakePage(): FakePage {
   vi.stubGlobal('document', page.document);
   vi.stubGlobal('navigator', { getGamepads: () => page.gamepads, hardwareConcurrency: 8 });
   vi.stubGlobal('Element', FakeElement);
+  vi.stubGlobal('ResizeObserver', FakeResizeObserver);
   vi.stubGlobal('HTMLElement', FakeElement);
   vi.stubGlobal('HTMLInputElement', FakeInput);
   return page;

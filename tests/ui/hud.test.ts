@@ -31,4 +31,37 @@ describe('Hud', () => {
     hud.update({ ...reading, bestLap: 32.5 }, 0.1);
     expect(best()).toHaveLength('-:--.--'.length);
   });
+
+  const findIn = (node: FakeElement, name: string): FakeElement | undefined =>
+    node.classes.has(name) ? node : node.children.map((child) => findIn(child, name)).find(Boolean);
+  const build = (): { hud: Hud; part: (name: string) => FakeElement } => {
+    const hud = new Hud({ canvas: new FakeElement('canvas') } as unknown as Minimap);
+    const part = (name: string): FakeElement => {
+      const found = findIn(hud.root as unknown as FakeElement, name);
+      if (!found) throw new Error(`The hud has no ${name}`);
+      return found;
+    };
+    return { hud, part };
+  };
+
+  it('marks on the cob the turbo that the shortcut needs and says when there is enough', () => {
+    const { hud, part } = build();
+    hud.markShortcutTurbo(0.6);
+    expect(part('cob-mark').styles.get('--at')).toBe('60%');
+    hud.update({ ...reading, turbo: 0.55 }, 0.1);
+    expect(part('cob-mark').classes.has('reached')).toBe(false);
+    hud.update({ ...reading, turbo: 0.61 }, 0.1);
+    expect(part('cob-mark').classes.has('reached')).toBe(true);
+  });
+
+  it('shows the gust only while there is one, and tells the notice from the blow', () => {
+    const { hud, part } = build();
+    expect(part('hud-gust').hidden).toBe(true);
+    hud.showGust({ angle: 1, strength: 0.5, blowing: false });
+    expect([part('hud-gust').hidden, part('hud-gust').dataset.state]).toEqual([false, 'coming']);
+    hud.showGust({ angle: 1, strength: 1, blowing: true });
+    expect(part('hud-gust').dataset.state).toBe('blowing');
+    hud.showGust(null);
+    expect(part('hud-gust').hidden).toBe(true);
+  });
 });

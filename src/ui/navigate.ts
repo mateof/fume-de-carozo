@@ -4,14 +4,31 @@ const FOCUSABLE = 'button:not([disabled]), input:not([disabled])';
 
 function stops(screen: HTMLElement): HTMLElement[] {
   const all = [...screen.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((node) => node.offsetParent !== null);
-  return all.filter((node) => !(node instanceof HTMLInputElement) || node.type !== 'radio' || node.checked);
+  return all.filter(
+    (node) => node.tabIndex !== -1 && (!(node instanceof HTMLInputElement) || node.type !== 'radio' || node.checked),
+  );
+}
+
+function isTab(node: HTMLElement): boolean {
+  return node.getAttribute('role') === 'tab';
 }
 
 function hasValue(node: HTMLElement): boolean {
-  return node instanceof HTMLInputElement && (node.type === 'range' || node.type === 'radio');
+  return isTab(node) || (node instanceof HTMLInputElement && ['range', 'radio', 'text'].includes(node.type));
+}
+
+function takeNext(group: HTMLElement[], node: HTMLElement, step: number): void {
+  const next = group[(group.indexOf(node) + step + group.length) % group.length];
+  next.focus();
+  next.click();
 }
 
 function changeValue(node: HTMLElement, step: number): void {
+  if (isTab(node)) {
+    const row = node.closest<HTMLElement>('.tabs');
+    if (row) takeNext([...row.querySelectorAll<HTMLElement>('button')], node, step);
+    return;
+  }
   if (!(node instanceof HTMLInputElement)) return;
   if (node.type === 'range') {
     if (step > 0) node.stepUp();
@@ -20,10 +37,7 @@ function changeValue(node: HTMLElement, step: number): void {
     return;
   }
   if (node.type !== 'radio') return;
-  const group = [...document.querySelectorAll<HTMLInputElement>(`input[type="radio"][name="${node.name}"]`)];
-  const next = group[(group.indexOf(node) + step + group.length) % group.length];
-  next.focus();
-  next.click();
+  takeNext([...document.querySelectorAll<HTMLInputElement>(`input[type="radio"][name="${node.name}"]`)], node, step);
 }
 
 export function moveFocus(screen: HTMLElement, step: number): void {
@@ -45,4 +59,8 @@ export function runCommand(screen: HTMLElement, command: MenuCommand): void {
     else if (command === 'accept' || !hasValue(focused)) moveFocus(screen, step);
     else changeValue(focused, step);
   } else if (command === 'accept') moveFocus(screen, 1);
+}
+
+export function isWriting(event: Event): boolean {
+  return event.target instanceof HTMLInputElement && event.target.type === 'text';
 }

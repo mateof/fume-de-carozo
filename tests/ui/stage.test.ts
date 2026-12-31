@@ -129,6 +129,20 @@ describe('Stage', () => {
     (type === 'pointerdown' ? root : page.window).dispatchEvent(event);
   };
 
+  it('slides a strip of the turned screen sideways without moving the panel around it', () => {
+    const stage = openStage(true, 390, 844);
+    stage.set('landscape');
+    const panel = new FakeElement('section');
+    panel.className = 'screen';
+    const strip = new FakeElement('div');
+    strip.className = 'scrolls';
+    panel.append(strip);
+    touch(strip, 'pointerdown', 100, 300);
+    touch(strip, 'pointermove', 100, 240);
+    expect(strip.scrollLeft).toBe(60);
+    expect([panel.scrollLeft, panel.scrollTop]).toEqual([0, 0]);
+  });
+
   it('scrolls the panels along the turned screen, while the finger is down', () => {
     const stage = openStage(true, 390, 844);
     const panel = new FakeElement('section');

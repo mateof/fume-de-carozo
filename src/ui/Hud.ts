@@ -1,3 +1,4 @@
+import type { GustArrow } from '../atmosphere/gusts';
 import type { Messages } from '../i18n/messages';
 import { EMPTY_TIME, formatTime } from '../i18n/format';
 import { element, icon, ICONS, setText } from './dom';
@@ -25,6 +26,7 @@ const SPEED_SCALE = 3.6;
 
 export class Hud {
   readonly root: HTMLElement;
+  readonly you: HTMLElement;
   private readonly position = element('strong');
   private readonly field = element('span');
   private readonly lapLabel = element('dt');
@@ -41,11 +43,16 @@ export class Hud {
   private readonly count = element('p', { class: 'count', 'aria-hidden': 'true' });
   private readonly wrongWay: HTMLElement;
   private readonly wrongWayText = element('span');
+  private readonly gust: HTMLElement;
+  private readonly gustText = element('span');
+  private readonly youText = element('span');
   private noticeFor = 0;
   private countFor = 0;
 
   constructor(minimap: Minimap) {
     this.wrongWay = element('p', { class: 'wrong-way', role: 'alert', hidden: true }, icon(ICONS.wrong), this.wrongWayText);
+    this.gust = element('div', { class: 'hud-gust', hidden: true }, icon(ICONS.gust), this.gustText);
+    this.you = element('p', { class: 'you', 'aria-hidden': 'true', hidden: true }, this.youText, icon(ICONS.here));
     this.root = element(
       'div',
       { class: 'hud', hidden: true },
@@ -58,7 +65,7 @@ export class Hud {
         element('div', { class: 'hud-best' }, this.bestLabel, this.best),
       ),
       element('div', { class: 'hud-map' }, minimap.canvas),
-      element('div', { class: 'hud-turbo' }, this.turboLabel, this.cob.root),
+      element('div', { class: 'hud-turbo' }, this.gust, this.turboLabel, this.cob.root),
       element('div', { class: 'hud-speed' }, this.speed, this.speedUnit),
       element('div', { class: 'hud-center' }, this.count, this.notice, this.wrongWay),
     );
@@ -71,11 +78,32 @@ export class Hud {
     setText(this.speedUnit, messages.speed);
     setText(this.turboLabel, messages.turbo);
     setText(this.wrongWayText, messages.wrongWay);
+    setText(this.gustText, messages.gust);
+    setText(this.youText, messages.you);
+  }
+
+  markShortcutTurbo(amount: number): void {
+    this.cob.markAt(amount);
+  }
+
+  showGust(gust: GustArrow | null): void {
+    this.gust.hidden = !gust;
+    if (!gust) return;
+    this.gust.dataset.state = gust.blowing ? 'blowing' : 'coming';
+    this.gust.style.setProperty('--angle', `${gust.angle}rad`);
+    this.gust.style.setProperty('--strength', String(gust.strength));
+  }
+
+  pointAtPlayer(spot: { x: number; y: number } | null): void {
+    this.you.hidden = !spot;
+    if (spot) this.you.style.setProperty('translate', `${spot.x}px ${spot.y}px`);
   }
 
   show(visible: boolean): void {
     this.root.hidden = !visible;
     if (visible) return;
+    this.you.hidden = true;
+    this.gust.hidden = true;
     this.noticeFor = 0;
     this.countFor = 0;
     this.notice.className = 'notice';

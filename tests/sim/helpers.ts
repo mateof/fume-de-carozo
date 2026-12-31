@@ -1,5 +1,5 @@
-import { buildDrivingLines } from '../../src/sim/ai/drivingLine';
-import { createRace, IDLE_INPUT, stepRace } from '../../src/sim/race';
+import { buildDrivingLines, buildRoutes } from '../../src/sim/ai/drivingLine';
+import { createRace, IDLE_INPUT, stepRace, type RaceOptions } from '../../src/sim/race';
 import { buildTrack } from '../../src/sim/track/buildTrack';
 import { placeOnRoad, pointAt } from '../../src/sim/track/locate';
 import { peiraoVello } from '../../src/sim/track/peiraoVello';
@@ -9,13 +9,14 @@ import type { CarInput, CarState, RaceState, SimEvent } from '../../src/sim/type
 
 export const track = buildTrack(peiraoVello);
 export const lines = buildDrivingLines(track);
+export const routes = buildRoutes(track);
 
 export function input(partial: Partial<CarInput> = {}): CarInput {
   return { ...IDLE_INPUT, ...partial };
 }
 
-export function startedRace(cars = 1, seed = 1): RaceState {
-  const race = createRace(track, { seed, cars });
+export function startedRace(cars = 1, seed = 1, options: Partial<RaceOptions> = {}): RaceState {
+  const race = createRace(track, { seed, cars, ...options });
   for (let i = 0; i <= COUNTDOWN_SECONDS * TICK_RATE; i++) stepRace(track, race, []);
   return race;
 }

@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { PLAYER_ENTRANT } from '../../src/garage/appearance';
+import { PAINTS } from '../../src/garage/paints';
 import { defaultProfile, type KeyValueStore, parseProfile, ProfileStore } from '../../src/storage/profile';
 
 function memoryStore(): KeyValueStore {
@@ -101,4 +103,42 @@ describe('profile', () => {
       expect(parseProfile(JSON.stringify({ gamepads }), 'gl').gamepads).toEqual([]);
     },
   );
+
+  it('keeps the settings, records and gamepads of a profile saved before there was a garage', () => {
+    const old = {
+      settings: { ...defaultProfile('es').settings, hour: undefined, sky: undefined, difficulty: 'hard', volume: 0.3 },
+      records: { easy: { race: 101, lap: 32 }, normal: { race: null, lap: null }, hard: { race: 97.5, lap: 30.1 } },
+      gamepads: [{ id: 'pad', bindings: { brake: { kind: 'button', index: 2 } } }],
+    };
+    const profile = parseProfile(JSON.stringify(old), 'gl');
+    expect(profile.settings).toEqual({ ...defaultProfile('es').settings, difficulty: 'hard', volume: 0.3 });
+    expect(profile.records).toEqual(old.records);
+    expect(profile.gamepads).toEqual(old.gamepads);
+    expect(profile.garage).toEqual(PLAYER_ENTRANT);
+  });
+
+  it('remembers the garage, the hour, the sky and the vehicle of each record', () => {
+    const store = memoryStore();
+    const first = new ProfileStore('gl', store);
+    first.profile.garage = {
+      car: { vehicle: 'pota', paint: PAINTS.blue, stripe: 'cob', stripePaint: PAINTS.pink, trim: PAINTS.foam, number: 42 },
+      driver: { name: 'Noa', helmet: 'halves', helmetPaint: PAINTS.red, helmetAccent: PAINTS.maize, suit: PAINTS.green },
+    };
+    Object.assign(first.profile.settings, { hour: 'dawn', sky: 'random' });
+    first.addResult('easy', 100, 33, 'pota');
+    first.addResult('easy', 104, 32, 'carro');
+    const { profile } = new ProfileStore('gl', store);
+    expect(profile).toEqual(first.profile);
+    expect(profile.records.easy).toEqual({ race: 100, lap: 32, raceVehicle: 'pota', lapVehicle: 'carro' });
+  });
+
+  it('loses only the broken block, not the rest', () => {
+    const records = { easy: { race: 90, lap: 29 } };
+    const profile = parseProfile(JSON.stringify({ garage: 'x', settings: { hour: 'noon', sky: 'snow' }, records }), 'gl');
+    expect(profile.garage).toEqual(PLAYER_ENTRANT);
+    expect(profile.settings).toMatchObject({ hour: 'usual', sky: 'snow' });
+    expect(profile.records.easy).toEqual({ race: 90, lap: 29 });
+    const broken = parseProfile(JSON.stringify({ garage: { car: { vehicle: 'dorna' } }, records: 5, gamepads: 3 }), 'gl');
+    expect(broken.garage).toEqual({ ...PLAYER_ENTRANT, car: { ...PLAYER_ENTRANT.car, vehicle: 'dorna' } });
+  });
 });

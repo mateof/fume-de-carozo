@@ -1,22 +1,56 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Entrant } from '../../src/garage/appearance';
+import { cssPaint, PAINTS } from '../../src/garage/paints';
 import { Game } from '../../src/game/Game';
 import { PAD } from '../../src/input/controls';
 import type { InputHub } from '../../src/input/InputHub';
 import type { RaceSession } from '../../src/game/RaceSession';
 import { PLAYER_SLOT } from '../../src/sim/ai/field';
-import { ProfileStore } from '../../src/storage/profile';
+import { handlingOf } from '../../src/sim/handling';
+import { recommendedTurbo } from '../../src/sim/shortcut';
+import { buildTrack } from '../../src/sim/track/buildTrack';
+import { peiraoVello } from '../../src/sim/track/peiraoVello';
+import { parseProfile, ProfileStore } from '../../src/storage/profile';
+import { Hud } from '../../src/ui/Hud';
+import type { Minimap } from '../../src/ui/Minimap';
 import { Stage } from '../../src/ui/Stage';
 import { FakeAudioContext, installFakeAudio } from '../support/fakeAudio';
 import { DECK_ID, type FakePad, fakePad, rawDeck } from '../support/fakePads';
 import { FakeElement, type FakePage, installFakePage, send } from '../support/fakeDom';
 
-const graphics = vi.hoisted(() => ({ lost: false, size: [0, 0] }));
+const graphics = vi.hoisted(() => ({
+  lost: false,
+  size: [0, 0],
+  entrants: [] as Entrant[],
+  hour: '',
+  quality: '',
+  portraits: [] as string[],
+}));
 
 vi.mock('../../src/render/RaceView', () => ({
   RaceView: class {
-    rig = { settings: {}, cut() {}, jolt() {}, cruise() {}, followCar() {} };
+    rig = { settings: {}, viewBearing: 0, cut() {}, jolt() {}, cruise() {}, followCar() {} };
     fleet = { visuals: [] };
-    setQuality() {}
+    showroom = { show() {}, update() {} };
+    constructor(_: unknown, __: unknown, entrants: Entrant[]) {
+      this.changeEntrants(entrants);
+    }
+    changeEntrants(entrants: Entrant[]) {
+      graphics.entrants = entrants;
+    }
+    setHour(hour: string) {
+      graphics.hour = hour;
+    }
+    drawPortrait({ car }: Entrant) {
+      graphics.portraits.push(car.vehicle);
+    }
+    spotAbove() {
+      return { x: 100, y: 50 };
+    }
+    renderShowroom() {}
+    setQuality(level: string) {
+      graphics.quality = level;
+    }
     resize(width: number, height: number) {
       graphics.size = [width, height];
     }
@@ -30,6 +64,8 @@ vi.mock('../../src/render/RaceView', () => ({
     }
   },
 }));
+
+const kept = new Map<string, string>();
 
 let page: FakePage;
 let overlay: FakeElement;
@@ -61,14 +97,18 @@ describe('Game', () => {
     graphics.lost = false;
     page = installFakePage();
     installFakeAudio();
-    now = performance.now();
     Object.assign(page.window, { requestAnimationFrame: (callback: typeof nextFrame) => (nextFrame = callback) });
     overlay = new FakeElement('main');
     canvas = new FakeElement('canvas');
-    store = new ProfileStore('en', null);
+    kept.clear();
+    store = new ProfileStore('en', {
+      getItem: (key) => kept.get(key) ?? null,
+      setItem: (key, value) => void kept.set(key, value),
+    });
     stage = new Stage(new FakeElement('div') as unknown as HTMLElement);
     game = new Game(canvas as unknown as HTMLCanvasElement, overlay as unknown as HTMLElement, store, stage);
     game.start();
+    now = performance.now();
   });
 
   it('pauses and goes silent when the page is hidden, and only the sound comes back with it', () => {
@@ -126,6 +166,15 @@ describe('Game', () => {
     press('Resume');
     expect(overlay.dataset.mode).toBe('race');
   });
+
+  function pressStarting(label: string): FakeElement {
+    const found = overlay
+      .querySelectorAll()
+      .find((node) => node.tag === 'button' && node.offsetParent !== null && node.textContent.trim().startsWith(label));
+    if (!found) throw new Error(`There is no visible button that starts with ${label}`);
+    found.click();
+    return found;
+  }
 
   function finishRace(): void {
     press('Race');
@@ -489,9 +538,187 @@ describe('Game', () => {
     });
   });
 
-  it('writes a missing lap time as an empty clock in the menu and in the results', () => {
-    expect(shownScreen('menu')?.textContent).toContain('-:--.--');
+  it('writes a missing lap time as an empty clock before the race and in the results', () => {
+    pressStarting('Peirao Vello');
+    expect(shownScreen('course')?.textContent).toContain('-:--.--');
+    press('Back');
     finishRace();
     expect(shownScreen('results')?.textContent).toContain('-:--.--');
+  });
+
+  const sessionOf = (): RaceSession => (game as unknown as { session: RaceSession }).session;
+  const vehiclesDrawn = (): string[] => graphics.entrants.map(({ car }) => car.vehicle);
+  const vehiclesDriven = (): string[] => sessionOf().state.cars.map(({ vehicle }) => vehicle);
+  const field = (name: string): FakeElement => {
+    const found = overlay.querySelectorAll().find((node) => node.attributes.get('id') === name);
+    if (!found) throw new Error(`There is no field ${name}`);
+    return found;
+  };
+
+  it('draws and drives the vehicle chosen in the garage, in the race, after restarting and in the menu', () => {
+    expect(vehiclesDrawn()).toEqual(vehiclesDriven());
+    for (const vehicle of ['horreo', 'tractor'] as const) {
+      pressStarting(vehicle === 'horreo' ? 'Lura' : 'Hórreo');
+      chooseOption('vehicle', vehicle);
+      press('Done');
+      expect(vehiclesDrawn()[PLAYER_SLOT]).toBe(vehicle);
+      expect(vehiclesDriven()).toEqual(vehiclesDrawn());
+      press('Race');
+      expect(vehiclesDrawn()[PLAYER_SLOT]).toBe(vehicle);
+      expect(vehiclesDriven()).toEqual(vehiclesDrawn());
+      send(page.window, 'keydown', { code: 'Escape', key: 'Escape' });
+      press('Start again');
+      expect(vehiclesDriven()).toEqual(vehiclesDrawn());
+      send(page.window, 'keydown', { code: 'Escape', key: 'Escape' });
+      press('Quit to menu');
+      expect(vehiclesDriven()).toEqual(vehiclesDrawn());
+    }
+  });
+
+  it('draws the new paint although the vehicle is the same', () => {
+    pressStarting('Lura');
+    press('Paint');
+    chooseOption('paint', 'red');
+    press('Done');
+    expect(graphics.entrants[PLAYER_SLOT].car.paint).toBe(PAINTS.red);
+    expect(store.profile.garage.car.paint).toBe(PAINTS.red);
+  });
+
+  it('takes the sky and the hour to the race, and keeps them when it starts again', () => {
+    pressStarting('Peirao Vello');
+    chooseOption('hour', 'dusk');
+    chooseOption('sky', 'random');
+    vi.spyOn(Math, 'random').mockReturnValueOnce(0.7);
+    press('Race');
+    expect(sessionOf().state.conditions.weather).toBe('snow');
+    expect(graphics.hour).toBe('dusk');
+    expect(overlay.dataset.backdrop).toBe('bright');
+    send(page.window, 'keydown', { code: 'Escape', key: 'Escape' });
+    press('Start again');
+    expect(sessionOf().state.conditions.weather).toBe('snow');
+  });
+
+  it('shows behind the choices the sky that was chosen, once the player stops changing it', () => {
+    pressStarting('Peirao Vello');
+    chooseOption('sky', 'fog');
+    play(0.2);
+    expect(sessionOf().state.conditions.weather).toBe('drizzle');
+    play(0.4);
+    expect(sessionOf().state.conditions.weather).toBe('fog');
+  });
+
+  it('remembers the garage the next time the game is opened', () => {
+    pressStarting('Lura');
+    chooseOption('vehicle', 'pota');
+    press('Paint');
+    chooseOption('paint', 'violet');
+    const { car } = parseProfile([...kept.values()][0] ?? null, 'en').garage;
+    expect(car).toMatchObject({ vehicle: 'pota', paint: PAINTS.violet });
+  });
+
+  it('does not lower the quality of the race because of the garage', () => {
+    const crawl = (): void => {
+      for (let frame = 0; frame < 200; frame++) nextFrame((now += 1000 / 20));
+    };
+    const before = graphics.quality;
+    pressStarting('Lura');
+    crawl();
+    expect(graphics.quality).toBe(before);
+    press('Done');
+    crawl();
+    expect(graphics.quality).not.toBe(before);
+  });
+
+  it('shows in the map and in the results the colours, numbers and names of those who race', () => {
+    const { car, driver } = store.profile.garage;
+    Object.assign(car, { vehicle: 'centola', paint: PAINTS.blue, number: 23 });
+    Object.assign(driver, { name: 'Iria' });
+    finishRace();
+    const { minimap } = game as unknown as { minimap: Minimap };
+    expect(minimap.entrants).toEqual(graphics.entrants);
+    const rows = shownScreen('results')?.children[0].children.find((node) => node.tag === 'table')?.children[1].children;
+    const shown = (rows ?? []).map(({ children }) => {
+      const [plate] = children[1].children;
+      return [plate.textContent, children[1].text, plate.styles.get('--paint')].join();
+    });
+    const racing = graphics.entrants.map(({ car, driver }) => [car.number, driver.name, cssPaint(car.paint)].join());
+    expect(shown.sort()).toEqual(racing.sort());
+    expect(shown).toContain(['23', 'Iria', cssPaint(PAINTS.blue)].join());
+  });
+
+  it('marks on the cob the turbo that the shortcut needs with the chosen vehicle', () => {
+    const mark = vi.spyOn(Hud.prototype, 'markShortcutTurbo');
+    const track = buildTrack(peiraoVello);
+    Object.assign(store.profile.garage.car, { vehicle: 'carro' });
+    Object.assign(store.profile.settings, { sky: 'snow' });
+    press('Race');
+    const needed = recommendedTurbo(track, handlingOf('carro', 'snow'));
+    expect(mark.mock.lastCall).toEqual([needed]);
+    expect(needed).not.toBe(recommendedTurbo(track, handlingOf('lura', 'snow')));
+  });
+
+  function crossTheLine(): void {
+    press('Race');
+    play(5);
+    const session = sessionOf();
+    session.state.cars[PLAYER_SLOT].finishedAt = session.state.time;
+    vi.spyOn(session, 'advance').mockReturnValueOnce([{ type: 'finish', car: PLAYER_SLOT }]);
+    play(1.7);
+  }
+
+  it('writes down the best times only with the usual hour and sky, and says so', () => {
+    pressStarting('Peirao Vello');
+    chooseOption('sky', 'clear');
+    expect(shownScreen('course')?.textContent).toContain('This race does not count for best times.');
+    press('Back');
+    crossTheLine();
+    expect(store.profile.records.easy.race).toBeNull();
+    expect(shownScreen('results')?.textContent).toContain('No best times');
+    play(2);
+    press('Menu');
+    pressStarting('Peirao Vello');
+    chooseOption('hour', 'night');
+    chooseOption('sky', 'drizzle');
+    press('Back');
+    crossTheLine();
+    expect(store.profile.records.easy).toMatchObject({ race: expect.any(Number), raceVehicle: 'lura' });
+  });
+
+  it('gives the focus to the chosen vehicle and gives it back to the garage button', () => {
+    const opener = pressStarting('Lura');
+    expect(page.document.activeElement?.attributes.get('value')).toBe('lura');
+    send(page.window, 'keydown', { code: 'Escape', key: 'Escape' });
+    expect(page.document.activeElement).toBe(opener);
+    const course = pressStarting('Peirao Vello');
+    expect(page.document.activeElement?.textContent).toBe('Race');
+    press('Back');
+    expect(page.document.activeElement).toBe(course);
+  });
+
+  it('goes through the tabs with the gamepad', () => {
+    const pad = fakePad();
+    page.gamepads = [pad];
+    pressStarting('Lura');
+    pressPad(pad, PAD.up);
+    expect(page.document.activeElement?.textContent).toBe('Vehicle');
+    pressPad(pad, PAD.right);
+    expect(page.document.activeElement?.textContent).toBe('Paint');
+    expect(page.document.activeElement?.attributes.get('aria-selected')).toBe('true');
+    pressPad(pad, PAD.right, PAD.down);
+    expect(page.document.activeElement?.name).toBe('helmet');
+    pressPad(pad, PAD.b);
+    expect(shownScreen('menu')).toBeDefined();
+  });
+
+  it('keeps the name as it is written, without illegal characters, and offers others', () => {
+    pressStarting('Lura');
+    press('Driver');
+    const name = field('driver-name');
+    name.value = 'X4oel';
+    send(name, 'input');
+    expect([name.value, store.profile.garage.driver.name]).toEqual(['Xoel', 'Xoel']);
+    press('Another name');
+    expect(store.profile.garage.driver.name).toBe(name.value);
+    expect(name.value).not.toBe('Xoel');
   });
 });

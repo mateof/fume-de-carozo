@@ -1,5 +1,6 @@
+import type { Handling } from './handling';
 import { angleDelta, clamp, decay, lerp } from './math';
-import { DRIFT, DT, TURBO } from './tuning';
+import { DRIFT, DT } from './tuning';
 import type { CarInput, CarState } from './types';
 
 export function driftLevel(charge: number): 0 | 1 | 2 {
@@ -35,12 +36,12 @@ export function cancelDrift(car: CarState): void {
   car.driftRecovery = DRIFT.recoveryTime;
 }
 
-export function advanceDrift(car: CarState, input: CarInput, speed: number): void {
+export function advanceDrift(car: CarState, input: CarInput, speed: number, handling: Handling): void {
   const { drift } = car;
   const into = clamp(input.steer * drift.direction, -1, 1);
   const travel =
     Math.atan2(car.vz, car.vx) +
-    drift.direction * (DRIFT.baseTurn + DRIFT.steerTurn * into) * driftTurnScale(speed) * DT;
+    drift.direction * (DRIFT.baseTurn + DRIFT.steerTurn * into) * driftTurnScale(speed) * handling.driftTurn * DT;
   const wantedAngle = DRIFT.baseAngle + DRIFT.steerAngle * into;
   drift.angle = lerp(wantedAngle, drift.angle, decay(DRIFT.angleResponse, DT));
   const heading = travel + drift.direction * drift.angle;
@@ -49,8 +50,8 @@ export function advanceDrift(car: CarState, input: CarInput, speed: number): voi
   car.vx = Math.cos(travel) * speed;
   car.vz = Math.sin(travel) * speed;
   const commitment = 0.35 + 0.65 * Math.max(into, 0);
-  drift.charge += commitment * DT;
+  drift.charge += commitment * handling.driftCharge * DT;
   if (!car.turboActive) {
-    car.turbo = clamp(car.turbo + TURBO.driftRecharge * commitment * DT, 0, 1);
+    car.turbo = clamp(car.turbo + handling.turboDriftRecharge * commitment * DT, 0, 1);
   }
 }

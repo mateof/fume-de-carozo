@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="gl">
+  <head>
+    <meta charset="utf-8" />
+    <title>Fume de Carozo: vehículos</title>
+    <style>
+      body {
+        display: grid;
+        justify-items: center;
+        gap: 1rem;
+        margin: 1rem;
+        background: #06151a;
+        color: #eef3e6;
+        font-family: system-ui, sans-serif;
+      }
+      canvas {
+        max-width: 100%;
+      }
+      form {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 1rem;
+      }
+      h2 {
+        margin: 0;
+        font-size: 1rem;
+      }
+    </style>
+  </head>
+  <body>
+    <h2>55 px: cor, e en gris co mesmo número e a mesma pintura</h2>
+    <canvas id="small"></canvas>
+    <h2>De preto</h2>
+    <form id="controls">
+      <label
+        >Acción
+        <select name="action">
+          <option value="drive">rodar</option>
+          <option value="stop">parado</option>
+          <option value="turbo">turbo</option>
+          <option value="brake">frear</option>
+          <option value="drift">derrapar</option>
+          <option value="jump">saltar</option>
+          <option value="crash">chocar</option>
+          <option value="sink">auga</option>
+        </select></label
+      >
+      <label><input type="checkbox" name="calm" /> movemento reducido</label>
+      <label><input type="checkbox" name="spin" checked /> xirar</label>
+    </form>
+    <canvas id="close"></canvas>
+    <script type="module" src="./vehicles.ts"></script>
+  </body>
+</html>

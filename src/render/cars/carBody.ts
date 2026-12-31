@@ -1,18 +1,8 @@
 import { BufferGeometry, Float32BufferAttribute } from 'three';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
-import type { BodyShape, StripeStyle } from '../../garage/appearance';
+import type { StripeStyle } from '../../garage/appearance';
 
-export interface BodyPlan {
-  stations: Station[];
-  cockpit: number;
-  fenderReach: number;
-  frontWheel: number;
-  rearWheel: number;
-  wheelTrack: number;
-  wing: { x: number; width: number; height: number; depth: number };
-}
-
-interface Station {
+export interface Station {
   x: number;
   width: number;
   bottom: number;
@@ -21,7 +11,7 @@ interface Station {
   top: number;
 }
 
-const station = (
+export const station = (
   x: number,
   width: number,
   bottom: number,
@@ -29,60 +19,6 @@ const station = (
   topWidth: number,
   top: number,
 ): Station => ({ x, width, bottom, shoulder, topWidth, top });
-
-export const BODY_PLANS: Record<BodyShape, BodyPlan> = {
-  gamela: {
-    stations: [
-      station(-2.12, 0.78, 0.34, 0.66, 0.62, 0.78),
-      station(-1.7, 0.92, 0.24, 0.74, 0.76, 0.9),
-      station(-0.7, 0.9, 0.2, 0.74, 0.72, 0.94),
-      station(0.3, 0.84, 0.2, 0.68, 0.66, 0.86),
-      station(1.3, 0.88, 0.22, 0.6, 0.68, 0.72),
-      station(1.95, 0.8, 0.28, 0.5, 0.6, 0.58),
-      station(2.14, 0.66, 0.34, 0.44, 0.5, 0.48),
-    ],
-    cockpit: -0.42,
-    fenderReach: 0.3,
-    frontWheel: 1.28,
-    rearWheel: -1.32,
-    wheelTrack: 0.9,
-    wing: { x: -2.02, width: 1.9, height: 1.12, depth: 0.42 },
-  },
-  lura: {
-    stations: [
-      station(-2.14, 0.5, 0.4, 0.68, 0.36, 0.82),
-      station(-1.6, 0.76, 0.24, 0.72, 0.54, 0.96),
-      station(-0.7, 0.8, 0.2, 0.68, 0.56, 0.96),
-      station(0.2, 0.68, 0.2, 0.6, 0.48, 0.82),
-      station(1.2, 0.54, 0.22, 0.54, 0.38, 0.68),
-      station(1.9, 0.4, 0.28, 0.46, 0.26, 0.54),
-      station(2.24, 0.2, 0.36, 0.42, 0.12, 0.45),
-    ],
-    cockpit: -0.55,
-    fenderReach: 0.34,
-    frontWheel: 1.3,
-    rearWheel: -1.34,
-    wheelTrack: 0.9,
-    wing: { x: -2.08, width: 1.72, height: 1.2, depth: 0.36 },
-  },
-  centola: {
-    stations: [
-      station(-2.04, 0.7, 0.36, 0.72, 0.5, 0.86),
-      station(-1.5, 0.98, 0.24, 0.8, 0.74, 1),
-      station(-0.6, 0.94, 0.2, 0.76, 0.66, 1),
-      station(0.3, 0.86, 0.2, 0.68, 0.62, 0.86),
-      station(1.15, 0.96, 0.22, 0.64, 0.66, 0.74),
-      station(1.75, 0.86, 0.28, 0.52, 0.56, 0.6),
-      station(2.06, 0.5, 0.34, 0.44, 0.36, 0.48),
-    ],
-    cockpit: -0.36,
-    fenderReach: 0.38,
-    frontWheel: 1.2,
-    rearWheel: -1.26,
-    wheelTrack: 0.94,
-    wing: { x: -1.94, width: 1.5, height: 1.24, depth: 0.5 },
-  },
-};
 
 const RINGS = 26;
 const CREASE = 0.7;
@@ -125,9 +61,12 @@ export function stripePanels(style: StripeStyle): (ring: number, panel: number) 
   return () => false;
 }
 
-export function loftBody(plan: BodyPlan, paint: (ring: number, panel: number) => [number, number, number]): BufferGeometry {
+export function loftBody(
+  stations: Station[],
+  paint: (ring: number, panel: number) => [number, number, number],
+): BufferGeometry {
   const rings = Array.from({ length: RINGS + 1 }, (_, i) => {
-    const s = sampleStation(plan.stations, i / RINGS);
+    const s = sampleStation(stations, i / RINGS);
     return profile(s).map(([y, z]) => [s.x, y, z]);
   });
   const positions: number[] = [];

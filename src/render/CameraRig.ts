@@ -1,4 +1,4 @@
-import { PerspectiveCamera, Vector3 } from 'three';
+import { PerspectiveCamera, Vector2, Vector3 } from 'three';
 import { angleDelta, clamp, decay, lerp } from '../sim/math';
 import type { CarVisual } from './cars/CarFleet';
 
@@ -18,6 +18,8 @@ export interface CameraSettings {
 export class CameraRig {
   readonly camera = new PerspectiveCamera(BASE_FOV, 1, 1, 620);
   readonly focus = new Vector3();
+  readonly subject = new Vector3();
+  readonly heading = new Vector2(1, 0);
   settings: CameraSettings = { mode: 'follow', calm: false };
   private bearing = 0;
   private leadX = 0;
@@ -48,7 +50,13 @@ export class CameraRig {
     this.started = false;
   }
 
+  private watch(car: CarVisual): void {
+    this.subject.set(car.x, car.ground, car.z);
+    this.heading.set(Math.cos(car.heading), Math.sin(car.heading));
+  }
+
   followCar(car: CarVisual, turbo: boolean, dt: number): void {
+    this.watch(car);
     const speed = Math.hypot(car.vx, car.vz);
     const forward = car.vx * Math.cos(car.heading) + car.vz * Math.sin(car.heading);
     const travel = speed > 6 && forward > 0 ? Math.atan2(car.vz, car.vx) : car.heading;
@@ -98,7 +106,18 @@ export class CameraRig {
     this.camera.rotateZ(Math.sin(this.time * 57) * amount * 0.012);
   }
 
+  get viewBearing(): number {
+    return Math.atan2(this.focus.z - this.camera.position.z, this.focus.x - this.camera.position.x);
+  }
+
+  project(car: CarVisual, height: number): { x: number; y: number } {
+    this.camera.updateMatrixWorld();
+    const spot = new Vector3(car.x, car.y + height, car.z).project(this.camera);
+    return { x: ((spot.x + 1) / 2) * this.width, y: ((1 - spot.y) / 2) * this.height };
+  }
+
   cruise(car: CarVisual, dt: number): void {
+    this.watch(car);
     this.time += dt;
     const swing = this.settings.calm ? 0 : Math.sin(this.time * 0.11) * 0.5;
     const travel = Math.atan2(car.vz, car.vx || 0.001);

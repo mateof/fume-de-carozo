@@ -2,7 +2,9 @@ import { Color, Group, type Texture } from 'three';
 import { driftLevel } from '../../sim/drift';
 import { clamp } from '../../sim/math';
 import type { RaceState, SimEvent } from '../../sim/types';
+import type { Atmosphere } from '../atmosphere/looks';
 import type { CarFleet, CarVisual } from '../cars/CarFleet';
+import type { Point } from '../cars/models/vehicleModel';
 import { linearColor, PALETTE } from '../core/palette';
 import type { CourseProps } from '../world/courseProps';
 import { LightTrails } from './LightTrails';
@@ -12,7 +14,6 @@ import { SkidMarks } from './SkidMarks';
 const MIST = linearColor(0xb9cbca, 0.55);
 const SMOKE_BY_LEVEL = [linearColor(0xe4ece8, 0.8), linearColor(0xffe08a, 1.15), linearColor(0xff8f55, 1.3)];
 const SPARK_BY_LEVEL = [linearColor(PALETTE.foam, 1.2), linearColor(PALETTE.maize, 3), linearColor(PALETTE.ember, 4.2)];
-const SPRAY = linearColor(0x9fc3c4, 0.5);
 const WATER = linearColor(0xbfe6e4, 0.8);
 const SCRAPE = linearColor(0xffb060, 4);
 const DUST = linearColor(0x8c9a86, 0.5);
@@ -21,7 +22,17 @@ const FLAME_HOT = linearColor(PALETTE.ember, 3.6);
 const TAIL_TRAIL = linearColor(PALETTE.port, 0.9);
 const TURBO_TRAIL = linearColor(PALETTE.ember, 2.4);
 
+const SPAWNERS = 4;
+
 const random = (size: number): number => (Math.random() - 0.5) * 2 * size;
+
+const pick = <T>(options: readonly T[]): T => options[Math.floor(Math.random() * options.length)];
+
+function worldPoint(visual: CarVisual, [x, y, z]: Point): { x: number; y: number; z: number } {
+  const cos = Math.cos(visual.heading);
+  const sin = Math.sin(visual.heading);
+  return { x: visual.x + cos * x - sin * z, y: visual.y + y, z: visual.z + sin * x + cos * z };
+}
 
 export class RaceEffects {
   readonly group = new Group();
@@ -32,6 +43,9 @@ export class RaceEffects {
   private readonly trailColors: Color[];
   private readonly carry: number[];
   private trailClock = 0;
+  private spray = linearColor(0x9fc3c4, 0.5);
+  private sprayShare = 1;
+  private loose = DUST;
 
   constructor(
     private readonly cars: number,
@@ -42,13 +56,19 @@ export class RaceEffects {
     this.skids = new SkidMarks(cars * 2);
     this.trails = new LightTrails(cars * 2);
     this.trailColors = Array.from({ length: cars }, () => new Color());
-    this.carry = new Array<number>(cars * 3).fill(0);
+    this.carry = new Array<number>(cars * SPAWNERS).fill(0);
     this.group.add(this.skids.mesh, this.trails.mesh, this.puffs.points, this.sparks.points);
   }
 
   setShare(share: number): void {
     this.puffs.setShare(share);
     this.sparks.setShare(share);
+  }
+
+  setGround({ spray, sprayShare, snow, sand }: Atmosphere): void {
+    this.spray = spray;
+    this.sprayShare = sprayShare;
+    this.loose = snow > 0 || sand > 0 ? spray : DUST;
   }
 
   reset(): void {
@@ -67,9 +87,8 @@ export class RaceEffects {
     const addLinks = this.trailClock > 1 / 60;
     if (addLinks) this.trailClock %= 1 / 60;
     for (let index = 0; index < this.cars; index++) {
-      const visual = fleet.visuals[index];
-      this.followCar(index, visual, state, dt);
-      if (addLinks) this.extendTrails(index, visual, state);
+      this.followCar(index, fleet, state, dt);
+      if (addLinks) this.extendTrails(index, fleet, state);
     }
     this.trails.update((trail) => this.trailColors[Math.floor(trail / 2)]);
     this.skids.update(dt);
@@ -77,8 +96,10 @@ export class RaceEffects {
     this.sparks.update(dt, pixelScale);
   }
 
-  private followCar(index: number, visual: CarVisual, state: RaceState, dt: number): void {
+  private followCar(index: number, fleet: CarFleet, state: RaceState, dt: number): void {
     const car = state.cars[index];
+    const visual = fleet.visuals[index];
+    const { smoke, exhaust } = fleet.anchors[index];
     const speed = Math.hypot(visual.vx, visual.vz);
     const cos = Math.cos(visual.heading);
     const sin = Math.sin(visual.heading);
@@ -88,34 +109,34 @@ export class RaceEffects {
     const skidding = car.airborne ? 0 : clamp((lateral - 3) / 12, 0, 1) * 0.72;
     const launching = !car.airborne && speed > 0.5 && speed < 13 && state.phase === 'racing' ? 0.5 : 0;
     for (const side of [0, 1]) {
-      const offset = side === 0 ? -0.98 : 0.98;
-      const x = visual.x - cos * 1.45 - sin * offset;
-      const z = visual.z - sin * 1.45 + cos * offset;
+      const { x, z } = worldPoint(visual, smoke[side]);
       const strength = car.onVerge ? 0 : Math.max(skidding, launching, car.oilTime > 0 ? 0.3 : 0);
       this.skids.trace(index * 2 + side, x, visual.ground, z, strength);
     }
-    if (car.airborne || car.holdTime > 0 || car.sinkTime > 0) return;
+    if (car.holdTime > 0 || car.sinkTime > 0) return;
+    this.breathe(index, fleet, dt);
+    if (car.airborne) return;
 
     const smokeRate = drifting ? 62 : launching > 0 ? 40 : skidding > 0.3 ? 26 : 0;
-    for (let i = this.due(index * 3, smokeRate, dt); i > 0; i--) {
-      const side = Math.random() < 0.5 ? -0.95 : 0.95;
+    for (let i = this.due(index * SPAWNERS, smokeRate, dt); i > 0; i--) {
+      const wheel = worldPoint(visual, pick(smoke));
       this.puffs.spawn({
-        x: visual.x - cos * 1.5 - sin * side + random(0.25),
+        x: wheel.x + random(0.25),
         y: visual.y + 0.35,
-        z: visual.z - sin * 1.5 + cos * side + random(0.25),
+        z: wheel.z + random(0.25),
         vx: visual.vx * 0.22 + random(1.6),
         vy: 1.1 + Math.random() * 1.3,
         vz: visual.vz * 0.22 + random(1.6),
         life: 0.75 + Math.random() * 0.55,
         size: 1,
         growth: 4.6,
-        color: car.onVerge ? DUST : SMOKE_BY_LEVEL[drifting ? level : 0],
+        color: car.onVerge ? this.loose : SMOKE_BY_LEVEL[drifting ? level : 0],
         alpha: 0.42,
         drag: 1.6,
       });
     }
     const wet = speed > 20 ? clamp((speed - 20) / 30, 0, 1) * 26 : 0;
-    for (let i = this.due(index * 3 + 1, car.onVerge ? wet * 1.6 : wet, dt); i > 0; i--) {
+    for (let i = this.due(index * SPAWNERS + 1, car.onVerge ? wet * 1.6 : wet * this.sprayShare, dt); i > 0; i--) {
       this.puffs.spawn({
         x: visual.x - cos * 2 + random(0.9),
         y: visual.y + 0.25,
@@ -126,20 +147,19 @@ export class RaceEffects {
         life: 0.42,
         size: 0.5,
         growth: 2,
-        color: car.onVerge ? DUST : SPRAY,
+        color: car.onVerge ? this.loose : this.spray,
         alpha: 0.2,
         gravity: 3,
       });
     }
     const sparkRate = car.turboActive || car.boostTime > 0 ? 120 : drifting && level > 0 ? 34 * level : 0;
-    for (let i = this.due(index * 3 + 2, sparkRate, dt); i > 0; i--) {
+    for (let i = this.due(index * SPAWNERS + 2, sparkRate, dt); i > 0; i--) {
       const flame = car.turboActive || car.boostTime > 0;
-      const side = Math.random() < 0.5 ? -1 : 1;
-      const offset = side * (flame ? 0.33 : 0.95);
+      const source = worldPoint(visual, pick(flame ? exhaust : smoke));
       this.sparks.spawn({
-        x: visual.x - cos * (flame ? 2.45 : 1.5) - sin * offset,
-        y: visual.y + (flame ? 0.5 : 0.15),
-        z: visual.z - sin * (flame ? 2.45 : 1.5) + cos * offset,
+        x: source.x,
+        y: flame ? source.y : visual.y + 0.15,
+        z: source.z,
         vx: visual.vx * (flame ? 0.62 : 0.3) + random(flame ? 1.4 : 5),
         vy: flame ? 0.4 : 2 + Math.random() * 4,
         vz: visual.vz * (flame ? 0.62 : 0.3) + random(flame ? 1.4 : 5),
@@ -153,22 +173,47 @@ export class RaceEffects {
     }
   }
 
-  private extendTrails(index: number, visual: CarVisual, state: RaceState): void {
+  splash(index: number, fleet: CarFleet): void {
+    const { x, ground, z, vx, vz } = fleet.visuals[index];
+    const count = Math.round(clamp(Math.hypot(vx, vz) * 0.6, 4, 24));
+    this.burst(this.puffs, count, { x, y: ground, z }, { spread: 8, rise: 6, life: 0.6, size: 0.7, growth: 2.2, color: WATER, alpha: 0.5, gravity: 14 });
+  }
+
+  private breathe(index: number, fleet: CarFleet, dt: number): void {
+    const { chimney } = fleet.anchors[index];
+    if (!chimney) return;
+    const visual = fleet.visuals[index];
+    for (let i = this.due(index * SPAWNERS + 3, visual.motion[chimney.when] * 13, dt); i > 0; i--) {
+      this.puffs.spawn({
+        ...worldPoint(visual, chimney.at),
+        vx: visual.vx * 0.45 + random(0.6),
+        vy: 2.4 + Math.random(),
+        vz: visual.vz * 0.45 + random(0.6),
+        life: 0.6,
+        size: 0.5,
+        growth: 1.9,
+        color: linearColor(chimney.color, 0.7),
+        alpha: 0.5,
+        drag: 1.4,
+      });
+    }
+  }
+
+  private extendTrails(index: number, fleet: CarFleet, state: RaceState): void {
     const car = state.cars[index];
+    const visual = fleet.visuals[index];
     const speed = Math.hypot(visual.vx, visual.vz);
     const boosting = car.turboActive || car.boostTime > 0;
-    const cos = Math.cos(visual.heading);
-    const sin = Math.sin(visual.heading);
     const wanted = boosting ? TURBO_TRAIL : TAIL_TRAIL;
     this.trailColors[index].lerp(wanted, 0.2);
     const power = car.holdTime > 0 ? 0 : boosting ? 0.8 : clamp((speed - 18) / 40, 0, 1) * 0.3;
     for (const side of [0, 1]) {
-      const offset = side === 0 ? -0.55 : 0.55;
+      const { x, y, z } = worldPoint(visual, fleet.anchors[index].tails[side]);
       this.trails.push(
         index * 2 + side,
-        visual.x - cos * 2.35 - sin * offset,
-        visual.y + 0.72,
-        visual.z - sin * 2.35 + cos * offset,
+        x,
+        y,
+        z,
         visual.heading,
         boosting ? 0.62 : 0.4,
         power,
@@ -204,6 +249,8 @@ export class RaceEffects {
   }
 
   handle(event: SimEvent, fleet: CarFleet, props: CourseProps, state: RaceState): void {
+    if (event.type === 'wall' || event.type === 'bump' || event.type === 'obstacle') fleet.shakeHead(event.car);
+    if (event.type === 'bump') fleet.shakeHead(event.other);
     if (event.type === 'wall' || event.type === 'bump') {
       const count = Math.round(clamp(event.strength * 1.6, 3, 34));
       const at = { x: event.x, y: event.y + 0.4, z: event.z };
