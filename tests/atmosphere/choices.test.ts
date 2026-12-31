@@ -27,9 +27,10 @@ describe('conditions of a quick race', () => {
 
   it('are written with their names, also when chance decides', () => {
     const text = (hour: 'usual' | 'random' | 'day', sky: 'usual' | 'random' | 'wind') =>
-      conditionsText(MESSAGES.gl, usual, hour, sky);
+      conditionsText(MESSAGES.gl, 'peirao-vello', usual, hour, sky);
     expect(text('usual', 'usual')).toBe('Noite, chuvia miúda');
     expect(text('day', 'wind')).toBe('Día, vento con area');
+    expect(conditionsText(MESSAGES.gl, 'estrada-do-cabo', usual, 'day', 'wind')).toBe('Día, vento');
     expect(text('random', 'random')).toBe('Ao chou');
     expect(text('random', 'usual')).toBe('Hora: ao chou, chuvia miúda');
     expect(text('day', 'random')).toBe('Día, ceo: ao chou');

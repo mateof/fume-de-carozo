@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { formatGap, formatTime } from '../../src/i18n/format';
 import { LANGUAGES, MESSAGES, preferredLanguage } from '../../src/i18n/messages';
 import { PAINT_NAMES } from '../../src/i18n/paints';
+import { TRACK_NAMES, TRACK_PLACES } from '../../src/i18n/tracks';
 import { VEHICLE_NAMES, VEHICLE_TEXTS } from '../../src/i18n/vehicles';
 import { glyphFor } from '../../src/lettering/glyphs';
 
@@ -41,6 +42,18 @@ describe('garage texts', () => {
   it('can letter the name of every vehicle with its own typeface', () => {
     const letters = [...Object.values(VEHICLE_NAMES).join('').replaceAll(' ', '')];
     expect(letters.filter((letter) => glyphFor(letter) === undefined)).toEqual([]);
+  });
+});
+
+describe('track texts', () => {
+  it('can letter the name of every track with its own typeface', () => {
+    const letters = [...Object.values(TRACK_NAMES).join('').replaceAll(' ', '')];
+    expect(letters.filter((letter) => glyphFor(letter) === undefined)).toEqual([]);
+  });
+
+  it.each(LANGUAGES)('say where every track is in %s', (language) => {
+    expect(Object.keys(TRACK_PLACES[language])).toEqual(Object.keys(TRACK_NAMES));
+    for (const place of Object.values(TRACK_PLACES[language])) expect(place).toMatch(/^[^\u2014]+[^.]$/);
   });
 });
 

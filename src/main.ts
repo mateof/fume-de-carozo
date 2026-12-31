@@ -3,6 +3,7 @@ import { Game } from './game/Game';
 import { MESSAGES, preferredLanguage } from './i18n/messages';
 import { loadFont } from './lettering/loadFont';
 import { ProfileStore } from './storage/profile';
+import { button, element } from './ui/dom';
 import { Stage } from './ui/Stage';
 
 function hasWebGl(): boolean {
@@ -21,7 +22,14 @@ async function boot(): Promise<void> {
     overlay.classList.add('failed');
     return;
   }
-  new Game(canvas, overlay, store, new Stage(stage)).start();
+  try {
+    new Game(canvas, overlay, store, new Stage(stage)).start();
+  } catch (error) {
+    console.error('The game could not start', error);
+    const { trackFailed, tryAgain } = MESSAGES[store.profile.settings.language];
+    overlay.replaceChildren(element('p', {}, trackFailed), button('primary', () => location.reload(), element('span', {}, tryAgain)));
+    overlay.classList.add('failed');
+  }
   document.documentElement.classList.add('ready');
 }
 

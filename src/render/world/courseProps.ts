@@ -6,10 +6,13 @@ import type { RaceState } from '../../sim/types';
 import { placeInstances, type Spot } from '../core/instances';
 import { linearColor, PALETTE } from '../core/palette';
 import { bollard, crate, gantryFrame, graniteBlock, hangingBuoy, palletTruck, ramp, turboPaint } from './shapes/course';
+import { reversingTruck, tyreStack } from './shapes/estate';
 
 const LIGHTS_PER_STEP = 4;
 const LIGHT_STEPS = 3;
 const CRATE_FLIGHT = 1.6;
+
+const MOVERS = { buoy: hangingBuoy, forklift: palletTruck, truck: reversingTruck };
 
 interface FlyingCrate {
   age: number;
@@ -46,16 +49,16 @@ export class CourseProps {
     const paint = [16, 44].map((distance) => spotOn(track, 'shortcut', distance, 0));
     this.group.add(placeInstances(turboPaint(), material, paint, false));
 
-    const fixed = { bollard: bollard(), granite: graniteBlock() };
-    for (const kind of ['bollard', 'granite'] as const) {
+    const fixed = { bollard, granite: graniteBlock, tyres: tyreStack };
+    for (const kind of ['bollard', 'granite', 'tyres'] as const) {
       const spots = definition.obstacles.flatMap((item) =>
         item.kind === kind ? [spotOn(track, item.road, item.distance, item.lateral)] : [],
       );
-      this.group.add(placeInstances(fixed[kind], material, spots));
+      if (spots.length > 0) this.group.add(placeInstances(fixed[kind](), material, spots));
     }
     definition.obstacles.forEach((item, index) => {
       if (!('period' in item)) return;
-      const mesh = new Mesh(item.kind === 'buoy' ? hangingBuoy() : palletTruck(), material);
+      const mesh = new Mesh(MOVERS[item.kind](), material);
       mesh.castShadow = true;
       this.movers.push({ mesh, index });
       this.group.add(mesh);
@@ -117,6 +120,8 @@ export class CourseProps {
       if (item.kind === 'buoy') {
         mesh.rotation.z = Math.sin(time * 2.1) * 0.14;
         mesh.rotation.y += dt * 0.8;
+      } else if (item.kind === 'truck') {
+        mesh.rotation.y = -Math.atan2(body.tailZ, body.tailX);
       } else if (Math.hypot(body.vx, body.vz) > 0.3) {
         mesh.rotation.y = -Math.atan2(body.vz, body.vx);
       }

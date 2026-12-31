@@ -1,11 +1,10 @@
 import { buildRoutes } from '../../src/sim/ai/drivingLine';
 import { buildTrack } from '../../src/sim/track/buildTrack';
-import { peiraoVello } from '../../src/sim/track/peiraoVello';
+import { TRACKS } from '../../src/sim/track/catalog';
 import { VEHICLE_SPECS, VEHICLES, type VehicleId } from '../../src/sim/vehicles';
 import { WEATHERS } from '../../src/sim/weather';
 import { PILOTS, raceAlone } from './measure';
 
-const TRACKS = [peiraoVello];
 const SEEDS = (process.argv[2] ?? '1,2,3').split(',').map(Number);
 const TIME_PER_TOP_SPEED = 1.1;
 
@@ -17,14 +16,20 @@ function percent(share: number): string {
   return `${share >= 0 ? '+' : ''}${(share * 100).toFixed(2)}`;
 }
 
+function spreadOf(shares: number[][]): number {
+  const means = shares.map(mean);
+  return (Math.max(...means) - Math.min(...means)) * 100;
+}
+
 function measurePilot(pilot: keyof typeof PILOTS): Record<string, string | number>[] {
   const relative = new Map<VehicleId, number[]>(VEHICLES.map((vehicle) => [vehicle, []]));
   const rows = new Map<VehicleId, Record<string, string | number>>(VEHICLES.map((vehicle) => [vehicle, {}]));
   const podiums = new Map<VehicleId, number>(VEHICLES.map((vehicle) => [vehicle, 0]));
   const falls = new Map<VehicleId, number>(VEHICLES.map((vehicle) => [vehicle, 0]));
-  for (const definition of TRACKS) {
+  for (const definition of Object.values(TRACKS)) {
     const track = buildTrack(definition);
     const routes = buildRoutes(track);
+    const raced = relative.get(VEHICLES[0])!.length;
     for (const weather of WEATHERS) {
       const times = VEHICLES.map((vehicle) => {
         const results = SEEDS.map((seed) => raceAlone(track, routes, vehicle, weather, PILOTS[pilot], seed));
@@ -38,6 +43,8 @@ function measurePilot(pilot: keyof typeof PILOTS): Record<string, string | numbe
         if (place < 3) podiums.set(vehicle, podiums.get(vehicle)! + 1);
       });
     }
+    const spread = spreadOf([...relative.values()].map((shares) => shares.slice(raced)));
+    console.log(`${pilot} driver on ${definition.id}, best to worst ${spread.toFixed(2)} %`);
   }
   return VEHICLES.map((vehicle) => {
     const share = mean(relative.get(vehicle)!);

@@ -7,6 +7,7 @@ import { QUALITY_CHOICES } from '../render/quality';
 import { type Bindings, parseBindings } from '../input/bindings';
 import { LANGUAGES, type Language } from '../i18n/messages';
 import { DIFFICULTIES, type Difficulty } from '../sim/ai/skill';
+import { TRACK_IDS, type TrackId } from '../sim/track/types';
 import { type VehicleId, VEHICLES } from '../sim/vehicles';
 
 export type MotionChoice = 'auto' | 'on' | 'off';
@@ -36,6 +37,7 @@ export interface Settings {
   screen: ScreenChoice;
   hour: HourChoice;
   sky: SkyChoice;
+  track: TrackId;
 }
 
 export interface SavedGamepad {
@@ -50,9 +52,11 @@ export interface Records {
   lapVehicle?: VehicleId;
 }
 
+export type TrackRecords = Record<Difficulty, Records>;
+
 export interface Profile {
   settings: Settings;
-  records: Record<Difficulty, Records>;
+  records: Record<TrackId, TrackRecords>;
   gamepads: SavedGamepad[];
   garage: Entrant;
 }
@@ -64,8 +68,12 @@ export interface KeyValueStore {
 
 const STORAGE_KEY = 'fume-de-carozo:profile';
 
-export function defaultProfile(language: Language): Profile {
+function emptyRecords(): TrackRecords {
   const empty = (): Records => ({ race: null, lap: null });
+  return { easy: empty(), normal: empty(), hard: empty() };
+}
+
+export function defaultProfile(language: Language): Profile {
   return {
     settings: {
       language,
@@ -81,8 +89,9 @@ export function defaultProfile(language: Language): Profile {
       screen: 'auto',
       hour: 'usual',
       sky: 'usual',
+      track: 'peirao-vello',
     },
-    records: { easy: empty(), normal: empty(), hard: empty() },
+    records: Object.fromEntries(TRACK_IDS.map((id) => [id, emptyRecords()])) as Profile['records'],
     gamepads: [],
     garage: parseGarage(null),
   };
@@ -100,7 +109,7 @@ function positiveOrNull(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null;
 }
 
-function parseRecords(entry: Record<string, unknown>): Records {
+function parseEntry(entry: Record<string, unknown>): Records {
   const vehicle = (value: unknown): VehicleId | undefined => VEHICLES.find((id) => id === value);
   return {
     race: positiveOrNull(entry.race),
@@ -108,6 +117,23 @@ function parseRecords(entry: Record<string, unknown>): Records {
     raceVehicle: vehicle(entry.raceVehicle),
     lapVehicle: vehicle(entry.lapVehicle),
   };
+}
+
+function parseTrackRecords(value: unknown): TrackRecords {
+  const records = emptyRecords();
+  if (!isObject(value)) return records;
+  for (const difficulty of DIFFICULTIES) {
+    const entry = value[difficulty];
+    if (isObject(entry)) records[difficulty] = parseEntry(entry);
+  }
+  return records;
+}
+
+function parseRecords(value: unknown): Profile['records'] {
+  const saved = isObject(value) ? value : {};
+  const fromBeforeThereWereTracks = DIFFICULTIES.some((difficulty) => difficulty in saved);
+  const byTrack: Record<string, unknown> = fromBeforeThereWereTracks ? { ...saved, 'peirao-vello': saved } : saved;
+  return Object.fromEntries(TRACK_IDS.map((id) => [id, parseTrackRecords(byTrack[id])])) as Profile['records'];
 }
 
 function parseGamepads(value: unknown): SavedGamepad[] {
@@ -148,12 +174,9 @@ export function parseProfile(text: string | null, language: Language): Profile {
     screen: oneOf(settings.screen, SCREEN_CHOICES, base.screen),
     hour: oneOf(settings.hour, HOUR_CHOICES, base.hour),
     sky: oneOf(settings.sky, SKY_CHOICES, base.sky),
+    track: oneOf(settings.track, TRACK_IDS, base.track),
   };
-  const records = isObject(saved.records) ? saved.records : {};
-  for (const difficulty of DIFFICULTIES) {
-    const entry = records[difficulty];
-    if (isObject(entry)) profile.records[difficulty] = parseRecords(entry);
-  }
+  profile.records = parseRecords(saved.records);
   profile.gamepads = parseGamepads(saved.gamepads);
   profile.garage = parseGarage(saved.garage);
   return profile;
@@ -205,12 +228,13 @@ export class ProfileStore {
   }
 
   addResult(
+    track: TrackId,
     difficulty: Difficulty,
     race: number,
     lap: number | null,
     vehicle?: VehicleId,
   ): { race: boolean; lap: boolean } {
-    const records = this.profile.records[difficulty];
+    const records = this.profile.records[track][difficulty];
     const betterRace = records.race === null || race < records.race;
     const betterLap = lap !== null && (records.lap === null || lap < records.lap);
     if (betterRace) Object.assign(records, { race, raceVehicle: vehicle });

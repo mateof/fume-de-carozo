@@ -25,6 +25,8 @@ const FLAKE_LOOKS: Record<Exclude<FlakeKind, 'none'>, FlakeLook> = {
   splash: { share: 0.35, box: [64, 0, 64], fall: 0, carried: 0, gusty: 0, sway: 0, size: 0.7, streak: 1, color: linearColor(0xcfe6ea), opacity: 0.4, ring: 1 },
   snow: { share: 1, box: [84, 36, 84], fall: 3.4, carried: 1.6, gusty: 0, sway: 0.9, size: 0.34, streak: 1, color: linearColor(0xffffff), opacity: 0.9, ring: 0 },
   sand: { share: 0.75, box: [84, 7, 84], fall: 0.3, carried: 9, gusty: 24, sway: 0.25, size: 1.5, streak: 9, color: linearColor(0xecd49a), opacity: 0.6, ring: 0 },
+  foam: { share: 0.55, box: [84, 11, 84], fall: 0.5, carried: 8, gusty: 26, sway: 0.7, size: 0.75, streak: 3, color: linearColor(0xeef6f2), opacity: 0.7, ring: 0 },
+  leaves: { share: 0.16, box: [84, 8, 84], fall: 0.6, carried: 6, gusty: 22, sway: 1.1, size: 0.6, streak: 2.2, color: linearColor(0xb98a3c), opacity: 0.85, ring: 0 },
 };
 
 const VERTEX = `

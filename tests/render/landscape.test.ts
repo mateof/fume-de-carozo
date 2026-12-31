@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { Landscape } from '../../src/render/world/landscape';
+import { WORLD_PLANS } from '../../src/render/world/worlds';
+import { buildTrack } from '../../src/sim/track/buildTrack';
+import { TRACKS } from '../../src/sim/track/catalog';
 import { pointAt } from '../../src/sim/track/locate';
+import { TRACK_IDS } from '../../src/sim/track/types';
 import { WATER_SURFACE } from '../../src/sim/tuning';
-import { track } from '../sim/helpers';
 
-describe('Landscape', () => {
-  const landscape = new Landscape(track);
+describe.each(TRACK_IDS)('Landscape of %s', (id) => {
+  const track = buildTrack(TRACKS[id]);
+  const landscape = new Landscape(track, WORLD_PLANS[id].relief);
   const { gap } = track.definition.shortcut;
   const heightAt = (distance: number, lateral: number): number => {
     const { x, z } = pointAt(track.shortcut, distance, lateral);
@@ -20,5 +24,24 @@ describe('Landscape', () => {
 
   it('shows solid ground where the road starts again', () => {
     for (const distance of [gap.from - 2, gap.to + 2]) expect(heightAt(distance, 0)).toBeGreaterThan(1);
+  });
+
+  it('measures the way to the nearest road as if it had looked at every stretch', () => {
+    const { main, shortcut } = track;
+    const branch = shortcut.samples.filter((_, index) => {
+      const distance = index * shortcut.spacing;
+      return distance <= gap.from - 8 || distance >= gap.to + 8;
+    });
+    const roads = [main, { samples: branch, verge: shortcut.verge }];
+    for (let i = 0; i < 400; i++) {
+      const x = ((i * 97) % 640) - 320;
+      const z = ((i * 61) % 560) - 280;
+      const every = Math.min(
+        ...roads.flatMap(({ samples, verge }) =>
+          samples.map((sample) => Math.hypot(x - sample.x, z - sample.z) - sample.halfWidth - verge),
+        ),
+      );
+      expect(landscape.proximity(x, z).clearance, `${x}, ${z}`).toBeCloseTo(every, 6);
+    }
   });
 });

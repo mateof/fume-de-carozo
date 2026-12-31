@@ -41,14 +41,23 @@ export function raceAlone(
   return { time: race.cars[0].finishedAt ?? Infinity, falls };
 }
 
-export function spreadBetweenVehicles(track: Track, routes: Routes, skill: DriverSkill, seed: number): number {
-  const shares = new Map(VEHICLES.map((vehicle) => [vehicle, 0]));
+export type VehicleShares = Record<VehicleId, number>;
+
+export function sharesOfVehicles(track: Track, routes: Routes, skill: DriverSkill, seed: number): VehicleShares {
+  const shares = Object.fromEntries(VEHICLES.map((vehicle) => [vehicle, 0])) as VehicleShares;
   for (const weather of WEATHERS) {
     const times = VEHICLES.map((vehicle) => raceAlone(track, routes, vehicle, weather, skill, seed).time);
     const average = times.reduce((sum, time) => sum + time, 0) / times.length;
-    VEHICLES.forEach((vehicle, index) => {
-      shares.set(vehicle, shares.get(vehicle)! + times[index] / average / WEATHERS.length);
-    });
+    VEHICLES.forEach((vehicle, index) => (shares[vehicle] += times[index] / average / WEATHERS.length));
   }
-  return Math.max(...shares.values()) - Math.min(...shares.values());
+  return shares;
+}
+
+export function spreadOver(tracks: VehicleShares[]): number {
+  const means = VEHICLES.map((vehicle) => tracks.reduce((sum, shares) => sum + shares[vehicle], 0) / tracks.length);
+  return Math.max(...means) - Math.min(...means);
+}
+
+export function spreadBetweenVehicles(track: Track, routes: Routes, skill: DriverSkill, seed: number): number {
+  return spreadOver([sharesOfVehicles(track, routes, skill, seed)]);
 }

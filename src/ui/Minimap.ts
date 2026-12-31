@@ -9,13 +9,20 @@ const SIZE = 168;
 
 export class Minimap {
   readonly canvas = element('canvas', { class: 'minimap', 'aria-hidden': 'true' });
-  private readonly map: TrackMap;
+  private track!: Track;
+  private map!: TrackMap;
 
   constructor(
     track: Track,
     public entrants: readonly Entrant[],
     private readonly playerIndex: number,
   ) {
+    this.follow(track);
+  }
+
+  follow(track: Track): void {
+    if (track === this.track) return;
+    this.track = track;
     this.map = createTrackMap(track, SIZE);
     this.canvas.width = this.map.canvas.width;
     this.canvas.height = this.map.canvas.height;

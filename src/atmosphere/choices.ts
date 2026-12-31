@@ -17,6 +17,8 @@ export interface Conditions {
 
 export const USUAL_CONDITIONS: Record<TrackId, Conditions> = {
   'peirao-vello': { hour: 'night', weather: 'drizzle' },
+  bertoa: { hour: 'night', weather: 'clear' },
+  'estrada-do-cabo': { hour: 'dusk', weather: 'wind' },
 };
 
 export function isUsual(hour: HourChoice, sky: SkyChoice): boolean {

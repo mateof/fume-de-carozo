@@ -7,21 +7,26 @@ import {
 } from '../../atmosphere/choices';
 import { EMPTY_TIME, formatTime } from '../../i18n/format';
 import type { Messages } from '../../i18n/messages';
+import { TRACK_NAMES } from '../../i18n/tracks';
 import { VEHICLE_NAMES } from '../../i18n/vehicles';
 import { DIFFICULTIES, type Difficulty } from '../../sim/ai/skill';
+import { TRACK_IDS, type TrackId } from '../../sim/track/types';
 import type { VehicleId } from '../../sim/vehicles';
 import type { Records } from '../../storage/profile';
 import { createChoice } from '../choice';
-import { conditionsText, recordsText } from '../conditionsText';
+import { conditionsText, recordsText, skyTexts } from '../conditionsText';
 import { button, element, icon, ICONS, setText } from '../dom';
+import { createPicker } from '../picker';
 
 export interface CourseActions {
-  choose(change: { hour?: HourChoice; sky?: SkyChoice; difficulty?: Difficulty }): void;
+  choose(change: { track?: TrackId; hour?: HourChoice; sky?: SkyChoice; difficulty?: Difficulty }): void;
   race(): void;
   back(): void;
 }
 
 export interface CourseView {
+  track: TrackId;
+  place: string;
   hour: HourChoice;
   sky: SkyChoice;
   usual: Conditions;
@@ -41,6 +46,8 @@ const recordLine = (): RecordLine => ({ label: element('dt'), time: element('dd'
 export class CourseScreen {
   readonly root: HTMLElement;
   readonly start: HTMLButtonElement;
+  readonly map = element('canvas', { 'aria-hidden': 'true' });
+  readonly thumbnails: Record<TrackId, HTMLCanvasElement>;
   private readonly title = element('h2');
   private readonly info = element('p');
   private readonly conditions = element('p', { class: 'course-conditions' });
@@ -49,11 +56,14 @@ export class CourseScreen {
   private readonly raceText = element('span');
   private readonly race = recordLine();
   private readonly lap = recordLine();
+  private readonly tracks;
   private readonly hour;
   private readonly sky;
   private readonly difficulty;
 
-  constructor(actions: CourseActions, map: HTMLCanvasElement) {
+  constructor(actions: CourseActions) {
+    this.thumbnails = Object.fromEntries(TRACK_IDS.map((id) => [id, element('canvas')])) as Record<TrackId, HTMLCanvasElement>;
+    this.tracks = createPicker('track', TRACK_IDS, 'strip tracks scrolls', (id) => this.thumbnails[id], (track) => actions.choose({ track }));
     this.hour = createChoice('hour', HOUR_CHOICES, 'compact hours', (hour) => actions.choose({ hour }));
     this.sky = createChoice('sky', SKY_CHOICES, 'compact skies', (sky) => actions.choose({ sky }));
     this.difficulty = createChoice('difficulty', DIFFICULTIES, 'difficulty', (difficulty) =>
@@ -72,9 +82,10 @@ export class CourseScreen {
           { class: 'course-about' },
           button('secondary back', () => actions.back(), icon(ICONS.left), this.backText),
           element('div', { class: 'course-name' }, this.title, this.info, this.conditions),
-          map,
+          this.map,
           element('dl', { class: 'records' }, ...records),
         ),
+        this.tracks.root,
         element(
           'div',
           { class: 'course-choices' },
@@ -88,22 +99,28 @@ export class CourseScreen {
     );
   }
 
+  get entry(): HTMLElement | undefined {
+    return this.tracks.chosen();
+  }
+
   update(messages: Messages, view: CourseView): void {
-    const { hour, sky, records } = view;
+    const { track, hour, sky, records } = view;
     this.root.setAttribute('aria-label', messages.quickRace);
-    setText(this.title, messages.trackName);
-    setText(this.info, `${Math.round(view.length)} m · ${messages.trackInfo}`);
-    setText(this.conditions, conditionsText(messages, view.usual, hour, sky));
+    setText(this.title, TRACK_NAMES[track]);
+    setText(this.info, `${view.place} · ${Math.round(view.length)} m · ${messages.trackInfo}`);
+    setText(this.conditions, conditionsText(messages, track, view.usual, hour, sky));
     setText(this.note, recordsText(messages, hour, sky));
     setText(this.backText, messages.back);
     setText(this.raceText, messages.race);
     this.hour.translate(messages.hour, messages);
-    this.sky.translate(messages.sky, messages);
+    this.sky.translate(messages.sky, { ...messages, ...skyTexts(messages, track) });
     this.difficulty.translate(
       messages.difficulty,
       { easy: messages.easy, normal: messages.normal, hard: messages.hard },
       { easy: messages.easyNote, normal: messages.normalNote, hard: messages.hardNote },
     );
+    this.tracks.translate(messages.track, TRACK_NAMES);
+    this.tracks.set(track);
     this.hour.set(hour);
     this.sky.set(sky);
     this.difficulty.set(view.difficulty);

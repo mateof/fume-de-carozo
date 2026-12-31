@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { HOURS } from '../../src/atmosphere/hours';
 import { atmosphereOf, HAZE_LIMIT, lampsAt } from '../../src/render/atmosphere/looks';
 import { linearColor, PALETTE } from '../../src/render/core/palette';
+import { WORLD_PLANS } from '../../src/render/world/worlds';
 import { Landscape } from '../../src/render/world/landscape';
 import { placeMist } from '../../src/render/world/mistBanks';
 import { buildTrack } from '../../src/sim/track/buildTrack';
@@ -89,7 +90,7 @@ describe('atmosphere', () => {
 
   it('keeps the banks of mist off the road, even when they drift', () => {
     const track = buildTrack(peiraoVello);
-    const landscape = new Landscape(track);
+    const landscape = new Landscape(track, WORLD_PLANS['peirao-vello'].relief);
     const banks = placeMist(track, landscape);
     expect(banks.length).toBeGreaterThan(20);
     for (const { x, z, radius } of banks) {

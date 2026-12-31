@@ -1,7 +1,8 @@
 import { handlingOf, type Handling } from '../handling';
 import { angleDelta, approach, clamp, lerp, wrap } from '../math';
 import { driftLevel, driftTurnScale } from '../drift';
-import { obstacleLateral } from '../obstacles';
+import { obstacleLateral, tailOf } from '../obstacles';
+import { handlingOn, isPatchActive } from '../patches';
 import { nextRandom, type RandomSource } from '../random';
 import { recommendedTurbo } from '../shortcut';
 import { roadOf } from '../track/locate';
@@ -29,7 +30,6 @@ const LINE_SEARCH = 20;
 const LAUNCH_REACH = 45;
 const LAUNCH_SECONDS = 4;
 const DECISION_DISTANCE = 60;
-const SAVING_DISTANCE = 450;
 const AVOID_AHEAD = 62;
 const OFFSET_RATE = 12;
 const PUDDLE_WARNING = 0.7;
@@ -130,6 +130,11 @@ function sidestep(target: number, blocked: number, clearance: number, limit: num
   return rightFits ? right : target;
 }
 
+function sidestepTail(target: number, tip: number, clearance: number, outward: number): number {
+  const inside = tip - outward * clearance;
+  return (target - inside) * outward > 0 ? inside : target;
+}
+
 function wantedOffset(
   track: Track,
   state: RaceState,
@@ -166,7 +171,9 @@ function wantedOffset(
     const gap = wrap(obstacle.distance - car.place.distance, track.main.length);
     if (gap > AVOID_AHEAD * handling.sight * skill.awareness) continue;
     const seen = obstacleLateral(obstacle, state.tick * DT + gap / speed);
-    lateral = sidestep(lateral, seen, obstacle.radius + CAR.circleRadius + 0.9, limit);
+    const clearance = obstacle.radius + CAR.circleRadius + 0.9;
+    const tail = tailOf(obstacle);
+    lateral = tail === 0 ? sidestep(lateral, seen, clearance, limit) : sidestepTail(lateral, seen, clearance, Math.sign(tail));
   }
   for (const oil of track.definition.oils) {
     if (oil.road !== car.place.road) continue;
@@ -236,7 +243,8 @@ function wantsTurbo(
   const { skill } = driver;
   const toFork = track.definition.shortcut.leavesAt - car.place.distance;
   if (driver.route === 'shortcut' && toFork > -FORK_LENGTH && toFork < DECISION_DISTANCE) return false;
-  const savingForJump = skill.shortcut > 0.2 && toFork > 0 && toFork < SAVING_DISTANCE;
+  const nearingFork = car.place.road === 'main' && wrap(toFork, track.main.length) < track.definition.shortcut.savingDistance;
+  const savingForJump = skill.shortcut > 0.2 && nearingFork;
   const enough = driver.boosting ? car.turbo > 0.02 : car.turbo > (savingForJump ? 0.9 : skill.turboReserve + 0.1);
   if (!enough || car.drift.direction !== 0) return false;
   for (let metres = 0; metres < speed * 1.3; metres += 6) {
@@ -247,20 +255,29 @@ function wantsTurbo(
 
 function corneringThroughWater(
   track: Track,
+  time: number,
   driver: DriverState,
   handling: Handling,
   car: CarState,
   target: LinePoint,
   speed: number,
 ): number {
-  if (!handling.soaked) return driver.skill.cornering;
+  const { patches, soaked } = handling;
   const lateral = target.lateral + driver.offset;
+  const awash = track.definition.patches.some((patch) => {
+    if (!patch.tide || patch.road !== car.place.road) return false;
+    const gap = Math.max(patch.from - car.place.distance, 0);
+    const reached = car.place.distance < patch.to && gap < speed * PUDDLE_WARNING;
+    return reached && Math.abs(lateral - patch.lateral) < patch.width / 2 && isPatchActive(patch, time + gap / Math.max(speed, 1));
+  });
+  if (awash && patches) return driver.skill.cornering * (patches.wash.turn / handling.turn);
+  if (!soaked) return driver.skill.cornering;
   const wet = track.definition.puddles.some((puddle) => {
     if (puddle.road !== car.place.road) return false;
     const gap = wrap(puddle.distance - car.place.distance, track.main.length);
     return gap < speed * PUDDLE_WARNING && Math.abs(lateral - puddle.lateral) < puddle.radius + CAR.halfWidth;
   });
-  return wet ? driver.skill.cornering * (handling.soaked.turn / handling.turn) : driver.skill.cornering;
+  return wet ? driver.skill.cornering * (soaked.turn / handling.turn) : driver.skill.cornering;
 }
 
 export function decideInput(
@@ -273,6 +290,8 @@ export function decideInput(
   const car = state.cars[carIndex];
   const handling = handlingOf(car.vehicle, state.conditions.weather);
   chooseRoute(track, lines, driver, handling, car);
+  const time = state.tick * DT;
+  const felt = handlingOn(track, car.place, handling, time);
   const line = lines[driver.route];
   driver.lineIndex = nearestPoint(line, car, driver.lineIndex);
 
@@ -295,13 +314,13 @@ export function decideInput(
 
   const distance = Math.hypot(targetX - car.x, targetZ - car.z);
   const wantedYaw = (2 * Math.sin(clamp(error, -1.4, 1.4)) * speed) / Math.max(distance, 1);
-  driver.drifting = !car.airborne && shouldDrift(driver, line, car, handling, speed);
+  driver.drifting = !car.airborne && shouldDrift(driver, line, car, felt, speed);
   const sliding = car.drift.direction !== 0;
   const steer = sliding
-    ? driftSteer(speed, wantedYaw, car.drift.direction, handling)
-    : clamp(wantedYaw / Math.max(yawLimit(speed, handling), 0.2) + angleDelta(car.heading, travel) * 0.5, -1, 1);
+    ? driftSteer(speed, wantedYaw, car.drift.direction, felt)
+    : clamp(wantedYaw / Math.max(yawLimit(speed, felt), 0.2) + angleDelta(car.heading, travel) * 0.5, -1, 1);
 
-  const cornering = corneringThroughWater(track, driver, handling, car, target, speed);
+  const cornering = corneringThroughWater(track, time, driver, handling, car, target, speed);
   const allowed = pointAhead(line, driver.lineIndex, speed * 0.1).speed * cornering;
   const excess = speed - allowed;
   driver.boosting = wantsTurbo(track, driver, line, car, handling, speed);

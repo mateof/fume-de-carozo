@@ -1,19 +1,27 @@
-import { BufferGeometry, Color, Float32BufferAttribute, Mesh, MeshLambertMaterial, type Texture } from 'three';
+import { BufferGeometry, Color, Float32BufferAttribute, type Group, Mesh, MeshLambertMaterial, type Texture } from 'three';
 import { clamp, lerp, smoothstep } from '../../sim/math';
 import type { Track } from '../../sim/track/types';
 import type { SurfaceUniforms } from '../atmosphere/surface';
-import { PALETTE } from '../core/palette';
 import type { Landscape } from './landscape';
 import { type Lamp, lampLightAt } from './lamps';
+import type { GroundLook, WorldPlan } from './worldPlan';
 
 const CELL = 3;
-const MARGIN = 74;
+const ROWS_PER_STEP = 12;
+const PLAIN = { size: 1500, level: -0.3 };
 
-function groundColor(landscape: Landscape, x: number, y: number, z: number, target: Color): Color {
-  const wild = landscape.wildness(x, z);
-    const dry = new Color(PALETTE.concrete).lerp(new Color(PALETTE.grass), wild);
-  const wet = new Color(PALETTE.graniteDark).lerp(new Color(PALETTE.sand), wild);
-  return target.copy(wet).lerp(dry, smoothstep(0.4, 1.8 + wild, y));
+export interface TerrainOptions {
+  track: Track;
+  landscape: Landscape;
+  plan: WorldPlan;
+  lamps: Lamp[];
+  noise: Texture;
+  surface: SurfaceUniforms;
+}
+
+function groundColor(look: GroundLook, wild: number, y: number, target: Color): Color {
+  const dry = look.built.clone().lerp(look.wild, wild);
+  return target.copy(look.builtShore).lerp(look.wildShore, wild).lerp(dry, smoothstep(0.4, 1.8 + wild, y));
 }
 
 const VERTEX_HEAD = `
@@ -29,6 +37,8 @@ uniform sampler2D noiseMap;
 uniform float wet;
 uniform float snow;
 uniform float sand;
+uniform float surf;
+uniform float time;
 varying float vWild;
 varying vec3 vGroundWorld;
 `;
@@ -52,12 +62,15 @@ float snowed = snow * smoothstep(0.12, 0.4, vGroundWorld.y * 0.4 + middleGround.
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.5, 0.58, 0.64) * (0.82 + 0.22 * middleGround.b), snowed * 0.94);
 float dune = sand * smoothstep(0.46, 0.7, broadGround.r * 0.75 + middleGround.b * 0.4);
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.32, 0.25, 0.13) * (0.75 + 0.4 * fineGround.g), dune * 0.6);
+float swash = 0.55 + 0.4 * sin(time * 0.8 + broadGround.g * 19.0) + (middleGround.r - 0.5) * 1.3;
+float lather = surf * (1.0 - smoothstep(swash - 0.14, swash + 0.05, vGroundWorld.y));
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.72, 0.78, 0.76) * (0.7 + 0.5 * fineGround.g), lather);
 `;
 
-function createGroundMaterial(noise: Texture, surface: SurfaceUniforms): MeshLambertMaterial {
+function createGroundMaterial(noise: Texture, surface: SurfaceUniforms, surf: number): MeshLambertMaterial {
   const material = new MeshLambertMaterial({ vertexColors: true });
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, surface, { noiseMap: { value: noise } });
+    Object.assign(shader.uniforms, surface, { noiseMap: { value: noise }, surf: { value: surf } });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${VERTEX_HEAD}`)
       .replace(
@@ -71,19 +84,30 @@ function createGroundMaterial(noise: Texture, surface: SurfaceUniforms): MeshLam
   return material;
 }
 
-export function createTerrain(
-  track: Track,
-  landscape: Landscape,
-  lamps: Lamp[],
-  noise: Texture,
-  surface: SurfaceUniforms,
-): Mesh {
+function plainAround(look: GroundLook, material: MeshLambertMaterial, x: number, z: number): Mesh {
+  const geometry = new BufferGeometry();
+  const { size, level } = PLAIN;
+  const corners = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
+  const { r, g, b } = look.wild;
+  geometry.setAttribute('position', new Float32BufferAttribute(corners.flatMap(([across, down]) => [across * size, 0, down * size]), 3));
+  geometry.setAttribute('normal', new Float32BufferAttribute(corners.flatMap(() => [0, 1, 0]), 3));
+  geometry.setAttribute('color', new Float32BufferAttribute(corners.flatMap(() => [r, g, b]), 3));
+  geometry.setAttribute('lampLight', new Float32BufferAttribute(corners.flatMap(() => [0, 0, 0]), 3));
+  geometry.setAttribute('wild', new Float32BufferAttribute(corners.map(() => 1), 1));
+  geometry.setIndex([0, 1, 2, 2, 1, 3]);
+  const mesh = new Mesh(geometry, material);
+  mesh.position.set(x, level, z);
+  return mesh;
+}
+
+export function* createTerrain(group: Group, options: TerrainOptions): Generator<number, void> {
+  const { track, landscape, plan, lamps, noise, surface } = options;
   const xs = track.main.samples.map((sample) => sample.x);
   const zs = track.main.samples.map((sample) => sample.z);
-  const x0 = Math.min(...xs) - MARGIN;
-  const z0 = Math.min(...zs) - MARGIN;
-  const columns = Math.ceil((Math.max(...xs) + MARGIN - x0) / CELL) + 1;
-  const rows = Math.ceil((Math.max(...zs) + MARGIN - z0) / CELL) + 1;
+  const x0 = Math.min(...xs) - plan.margin;
+  const z0 = Math.min(...zs) - plan.margin;
+  const columns = Math.ceil((Math.max(...xs) + plan.margin - x0) / CELL) + 1;
+  const rows = Math.ceil((Math.max(...zs) + plan.margin - z0) / CELL) + 1;
   const positions = new Float32Array(columns * rows * 3);
   const colors = new Float32Array(columns * rows * 3);
   const lit = new Float32Array(columns * rows * 3);
@@ -91,17 +115,19 @@ export function createTerrain(
   const color = new Color();
   const light = new Color();
   for (let row = 0; row < rows; row++) {
+    if (row % ROWS_PER_STEP === 0) yield row / rows;
     for (let column = 0; column < columns; column++) {
       const index = (row * columns + column) * 3;
       const x = x0 + column * CELL;
       const z = z0 + row * CELL;
       const near = landscape.proximity(x, z);
       const y = landscape.height(x, z, near);
-      groundColor(landscape, x, y, z, color);
+      const wild = landscape.wildness(x, z);
+      groundColor(plan.ground, wild, y, color);
       lampLightAt(lamps, x, z, light);
       const shade = lerp(0.62, 1, clamp(near.clearance / 6, 0, 1));
       positions.set([x, y, z], index);
-      wilds[index / 3] = landscape.wildness(x, z);
+      wilds[index / 3] = wild;
       colors.set([color.r * shade, color.g * shade, color.b * shade], index);
       lit.set([color.r * light.r * 5, color.g * light.g * 5, color.b * light.b * 5], index);
     }
@@ -126,7 +152,9 @@ export function createTerrain(
   geometry.setAttribute('wild', new Float32BufferAttribute(wilds, 1));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
-  const mesh = new Mesh(geometry, createGroundMaterial(noise, surface));
+  const material = createGroundMaterial(noise, surface, plan.ground.surf);
+  const mesh = new Mesh(geometry, material);
   mesh.receiveShadow = true;
-  return mesh;
+  group.add(mesh);
+  if (plan.ground.plain) group.add(plainAround(plan.ground, material, x0, z0));
 }

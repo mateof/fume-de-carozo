@@ -1,6 +1,6 @@
 import { angleDelta, clamp, decay } from './math';
 import { cancelDrift } from './drift';
-import { obstacleBody } from './obstacles';
+import { type ObstacleBody, obstacleBody } from './obstacles';
 import { findWallContact, type WallContact } from './track/corridor';
 import { mainIndexOf, pointAt, roadOf } from './track/locate';
 import { findRampContact } from './track/rampWalls';
@@ -116,16 +116,22 @@ export function collideCars(state: RaceState): void {
   }
 }
 
+function shareAlongTail({ x, z, tailX, tailZ }: ObstacleBody, atX: number, atZ: number): number {
+  const length = tailX ** 2 + tailZ ** 2;
+  return length > 0 ? clamp(((atX - x) * tailX + (atZ - z) * tailZ) / length, 0, 1) : 0;
+}
+
 export function collideWithObstacles(track: Track, state: RaceState): void {
   track.definition.obstacles.forEach((obstacle, obstacleIndex) => {
     const body = obstacleBody(track, obstacle, state.tick * DT);
     state.cars.forEach((car, index) => {
       if (car.y > body.y + obstacle.height) return;
       const reach = obstacle.radius + CAR.circleRadius;
-      if ((car.x - body.x) ** 2 + (car.z - body.z) ** 2 > (reach + CAR.circleOffset) ** 2) return;
+      if ((car.x - body.x) ** 2 + (car.z - body.z) ** 2 > (reach + CAR.circleOffset + Math.hypot(body.tailX, body.tailZ)) ** 2) return;
       for (const side of CIRCLE_SIDES) {
-        const dx = circleX(car, side) - body.x;
-        const dz = circleZ(car, side) - body.z;
+        const share = shareAlongTail(body, circleX(car, side), circleZ(car, side));
+        const dx = circleX(car, side) - body.x - body.tailX * share;
+        const dz = circleZ(car, side) - body.z - body.tailZ * share;
         const distance = Math.hypot(dx, dz);
         if (distance >= reach) continue;
         const nx = distance > 0.001 ? dx / distance : 1;

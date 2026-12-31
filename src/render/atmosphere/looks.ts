@@ -4,7 +4,7 @@ import type { WeatherId } from '../../sim/weather';
 import { linearColor, PALETTE } from '../core/palette';
 
 export type Direction = [x: number, y: number, z: number];
-export type FlakeKind = 'none' | 'dust' | 'splash' | 'snow' | 'sand';
+export type FlakeKind = 'none' | 'dust' | 'splash' | 'snow' | 'sand' | 'foam' | 'leaves';
 
 export interface Atmosphere {
   haze: Color;

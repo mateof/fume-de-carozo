@@ -85,6 +85,18 @@ export const PUDDLE = {
   drag: 0.6,
 };
 
+export const PATCHES = {
+  dirt: { topSpeed: 0.88, turn: 0.92, brake: 0.75, traction: 0.85, grip: 0.45, hold: 'offroad' },
+  sand: { topSpeed: 0.8, turn: 0.9, brake: 0.95, traction: 0.6, grip: 0.7, hold: 'offroad' },
+  ice: { topSpeed: 1, turn: 0.62, brake: 0.35, traction: 0.5, grip: 0.3, hold: 'snowHold' },
+  wood: { topSpeed: 1, turn: 0.95, brake: 0.9, traction: 0.95, grip: 0.8, hold: null },
+  wash: { topSpeed: 0.97, turn: 0.8, brake: 0.75, traction: 0.9, grip: 0.5, hold: 'wetHold' },
+} as const;
+
+export const SWELL = {
+  notice: 1.6,
+};
+
 export const WIND = {
   interval: 6,
   shortest: 1.8,

@@ -1,18 +1,22 @@
 import { MeshLambertMaterial, type Texture } from 'three';
 import { capHaze, type SurfaceUniforms } from '../atmosphere/surface';
 import { linearColor, PALETTE } from '../core/palette';
+import type { RoadLook } from './worldPlan';
 
 const VERTEX_HEAD = `
 attribute vec4 lane;
 attribute vec4 lampGlow;
+attribute vec4 pavement;
 varying vec4 vLane;
 varying vec4 vLampGlow;
+varying vec4 vPavement;
 varying vec3 vRoadWorld;
 `;
 
 const FRAGMENT_HEAD = `
 varying vec4 vLane;
 varying vec4 vLampGlow;
+varying vec4 vPavement;
 varying vec3 vRoadWorld;
 uniform sampler2D noiseMap;
 uniform float time;
@@ -25,6 +29,8 @@ uniform vec3 grassColor;
 uniform vec3 maizeColor;
 uniform vec3 foamColor;
 uniform vec3 sandColor;
+uniform vec3 dirtColor;
+uniform vec3 woodColor;
 uniform float lamps;
 uniform float rails;
 uniform float edges;
@@ -75,11 +81,23 @@ vec3 dirt = grassColor * (0.6 + 0.9 * middle.b + 0.35 * grit.g);
 vec3 verge = mix(stone, dirt, smoothstep(0.35, 0.65, wild + (middle.r - 0.5) * 0.5));
 
 vec3 surface = mix(verge, tarmac, onRoad);
+vec4 laid = smoothstep(vec4(0.35), vec4(0.65), vPavement + (middle.r - 0.5) * 0.5 * step(vec4(0.001), vPavement));
+float loose = max(max(laid.x, laid.y), max(laid.z, laid.w));
+float wheelRuts = band(aside, halfWidth * 0.42, halfWidth * 0.16, 0.7) * (0.6 + 0.4 * sin(lateral * 7.0 + middle.b * 5.0));
+vec3 soil = dirtColor * (0.5 + 0.75 * middle.b + 0.5 * grit.g + 0.5 * (broad.r - 0.5)) * (1.0 - wheelRuts * 0.34);
+surface = mix(surface, soil, laid.x);
+vec3 ripples = sandColor * (0.72 + 0.3 * smoothstep(-0.4, 0.6, sin(along * 2.6 + middle.r * 7.0)) + 0.2 * grit.g);
+surface = mix(surface, ripples, laid.y);
+float scored = band(fract((lateral + along) / 3.2), 0.5, 0.05, 0.03);
+surface = mix(surface, mix(vec3(0.2, 0.36, 0.44) * (0.8 + 0.5 * middle.b), foamColor * 0.8, scored), laid.z);
+float plank = abs(fract(along * 1.6) - 0.5);
+vec3 boards = woodColor * (0.7 + 0.5 * fract(sin(floor(along * 1.6) * 91.7) * 437.5) + 0.25 * grit.g) * (1.0 - smoothstep(0.42, 0.48, plank) * 0.6);
+surface = mix(surface, boards, laid.w);
 float edgeLine = band(aside, halfWidth - 0.42, 0.13, blur);
 float edgeRhythm = lateral < 0.0 ? step(0.42, fract(along / 3.4)) : 1.0;
 surface = mix(surface, foamColor * 0.62, edgeLine * edgeRhythm * (0.55 + 0.4 * grit.g));
 float centerDash = band(lateral, 0.0, 0.09, blur) * step(0.7, fract(along / 9.0));
-surface = mix(surface, foamColor * 0.42, centerDash * onRoad);
+surface = mix(surface, foamColor * 0.42, centerDash * onRoad * (1.0 - loose));
 
 float fromStart = along > loopLength * 0.5 ? along - loopLength : along;
 float startLine = step(-1.6, fromStart) * step(fromStart, 1.6) * onRoad;
@@ -99,11 +117,11 @@ surface *= 1.0 - edges * onRoad * 0.4;
 float kerb = band(aside, halfWidth + vergeWidth - 0.36, 0.36, blur) * edges;
 surface = mix(surface, vec3(0.006, 0.012, 0.016), kerb);
 float paintedLine = band(aside, halfWidth - 0.42, 0.24, blur) * edgeRhythm * edges;
-surface = mix(surface, asphaltColor * 0.3, band(aside, halfWidth - 0.42, 0.52, blur) * max(snow, sand) * onRoad);
+surface = mix(surface, asphaltColor * 0.3, band(aside, halfWidth - 0.42, 0.52, blur) * max(max(snow, sand), loose) * onRoad);
 surface = mix(surface, foamColor, paintedLine);
 diffuseColor.rgb = surface;
 
-float damp = smoothstep(0.5, 0.72, broad.b * 0.8 + middle.r * 0.22) * onRoad * min(wet, 1.0);
+float damp = smoothstep(0.5, 0.72, broad.b * 0.8 + middle.r * 0.22) * onRoad * (1.0 - loose) * min(wet, 1.0);
 float sheen = (mix(0.12, 0.3, onRoad) + damp * 0.16) * wet;
 diffuseColor.rgb *= 1.0 - damp * 0.16;
 diffuseColor.rgb *= 1.0 - max(wet - 1.0, 0.0) * 0.3 * onRoad;
@@ -123,12 +141,13 @@ export interface RoadMaterialOptions {
   noise: Texture;
   loopLength: number;
   verge: number;
+  look: RoadLook;
   surface: SurfaceUniforms;
   hazeLimit: { value: number };
 }
 
 export function createRoadMaterial(options: RoadMaterialOptions): MeshLambertMaterial {
-  const { noise, loopLength, verge, surface, hazeLimit } = options;
+  const { noise, loopLength, verge, look, surface, hazeLimit } = options;
   const material = new MeshLambertMaterial();
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, surface, {
@@ -137,19 +156,21 @@ export function createRoadMaterial(options: RoadMaterialOptions): MeshLambertMat
       noiseMap: { value: noise },
       portColor: { value: linearColor(PALETTE.port) },
       starboardColor: { value: linearColor(PALETTE.starboard, 0.8) },
-      asphaltColor: { value: linearColor(PALETTE.asphalt) },
-      stoneColor: { value: linearColor(PALETTE.granite) },
-      grassColor: { value: linearColor(PALETTE.grass) },
+      asphaltColor: { value: linearColor(look.asphalt) },
+      stoneColor: { value: linearColor(look.stone) },
+      grassColor: { value: linearColor(look.grass) },
       maizeColor: { value: linearColor(PALETTE.maize) },
       foamColor: { value: linearColor(PALETTE.foam) },
       sandColor: { value: linearColor(0xb39a68) },
+      dirtColor: { value: linearColor(look.dirt) },
+      woodColor: { value: linearColor(PALETTE.wood) },
     });
     capHaze(shader, hazeLimit);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${VERTEX_HEAD}`)
       .replace(
         '#include <begin_vertex>',
-        '#include <begin_vertex>\nvLane = lane;\nvLampGlow = lampGlow;\nvRoadWorld = (modelMatrix * vec4(position, 1.0)).xyz;',
+        '#include <begin_vertex>\nvLane = lane;\nvLampGlow = lampGlow;\nvPavement = pavement;\nvRoadWorld = (modelMatrix * vec4(position, 1.0)).xyz;',
       );
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${FRAGMENT_HEAD}`)

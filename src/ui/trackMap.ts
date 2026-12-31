@@ -10,16 +10,22 @@ export interface TrackMap {
   at(x: number, z: number): [number, number];
 }
 
-export function createTrackMap(track: Track, width: number, canvas = document.createElement('canvas')): TrackMap {
+export function createTrackMap(
+  track: Track,
+  width: number,
+  canvas = document.createElement('canvas'),
+  tallest = Infinity,
+): TrackMap {
   const ratio = Math.min(window.devicePixelRatio, 2);
   const xs = track.main.samples.map((sample) => sample.x);
   const zs = track.main.samples.map((sample) => sample.z);
   const spanX = Math.max(...xs) - Math.min(...xs);
   const spanZ = Math.max(...zs) - Math.min(...zs);
-  const scale = (width - PADDING * 2) / spanX;
+  const scale = Math.min((width - PADDING * 2) / spanX, (tallest - PADDING * 2) / spanZ);
   const height = Math.round(spanZ * scale + PADDING * 2);
+  const left = (width - spanX * scale) / 2;
   const at = (x: number, z: number): [number, number] => [
-    (x - Math.min(...xs)) * scale + PADDING,
+    (x - Math.min(...xs)) * scale + left,
     (z - Math.min(...zs)) * scale + PADDING,
   ];
   canvas.width = width * ratio;

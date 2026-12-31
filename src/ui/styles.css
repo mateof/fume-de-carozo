@@ -77,6 +77,8 @@ main#overlay {
 main#overlay.failed {
   display: grid;
   place-content: center;
+  justify-items: center;
+  gap: 1.2rem;
   padding: 2rem;
   text-align: center;
 }
@@ -510,6 +512,7 @@ dd {
 .course-about canvas {
   grid-area: 2 / 2 / span 2;
   width: 11rem;
+  aspect-ratio: 4 / 3;
 }
 
 .course-name {
@@ -553,6 +556,53 @@ dd {
 
 .course {
   scroll-padding-bottom: 5.5rem;
+}
+
+.strip.tracks {
+  grid-area: auto;
+}
+
+.strip.tracks .picker-row {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(4.5rem, 7rem);
+  justify-content: start;
+}
+
+.strip.tracks canvas {
+  aspect-ratio: 4 / 3;
+}
+
+.loading {
+  display: grid;
+  place-content: center;
+  background: var(--ink);
+}
+
+.loading:not([data-shown='true']) {
+  background: none;
+}
+
+.loading-body {
+  display: grid;
+  justify-items: center;
+  gap: 0.9rem;
+  text-align: center;
+}
+
+.loading-body canvas {
+  width: min(15rem, 60cqw, 50cqh);
+  aspect-ratio: 4 / 3;
+}
+
+.loading-status {
+  color: var(--mist);
+}
+
+.loading-actions {
+  display: grid;
+  gap: 0.7rem;
+  width: min(20rem, 100%);
 }
 
 .records .with {
@@ -1138,7 +1188,7 @@ kbd {
 }
 
 .results-actions {
-  grid-template-columns: 2fr 1fr;
+  grid-template-columns: 2fr 1.3fr 1fr;
   gap: 0.7rem;
 }
 
@@ -1860,7 +1910,12 @@ kbd {
   }
 
   .course-about canvas {
+    grid-row: 2;
     width: 8.5rem;
+  }
+
+  .course-about .records {
+    grid-column: 1 / -1;
   }
 
   .garage {
@@ -2085,6 +2140,13 @@ kbd {
     align-content: start;
     position: sticky;
     top: 0;
+    grid-row: 1 / span 3;
+    align-self: start;
+  }
+
+  .course .strip.tracks,
+  .course-choices {
+    grid-column: 2;
   }
 
   .course-about canvas {

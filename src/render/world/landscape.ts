@@ -1,13 +1,14 @@
-import { clamp, lerp, smoothstep } from '../../sim/math';
+import { lerp, smoothstep } from '../../sim/math';
 import type { Track } from '../../sim/track/types';
+import type { Relief } from './relief';
 
 export interface RoadProximity {
   clearance: number;
   y: number;
 }
 
-export const SEA_BED = -3;
 const QUAY_EDGE = 8;
+const CELL = 16;
 
 interface RoadDisc {
   x: number;
@@ -16,33 +17,76 @@ interface RoadDisc {
   reach: number;
 }
 
-function hash(x: number, z: number): number {
-  const value = Math.sin(x * 127.1 + z * 311.7) * 43758.5453;
-  return value - Math.floor(value);
-}
+class DiscGrid {
+  private readonly x0: number;
+  private readonly z0: number;
+  private readonly columns: number;
+  private readonly rows: number;
+  private readonly cells: number[][];
+  private readonly widest: number;
 
-function valueNoise(x: number, z: number): number {
-  const x0 = Math.floor(x);
-  const z0 = Math.floor(z);
-  const fx = smoothstep(0, 1, x - x0);
-  const fz = smoothstep(0, 1, z - z0);
-  return lerp(
-    lerp(hash(x0, z0), hash(x0 + 1, z0), fx),
-    lerp(hash(x0, z0 + 1), hash(x0 + 1, z0 + 1), fx),
-    fz,
-  );
-}
+  constructor(private readonly discs: RoadDisc[]) {
+    const xs = discs.map(({ x }) => x);
+    const zs = discs.map(({ z }) => z);
+    this.x0 = Math.min(...xs);
+    this.z0 = Math.min(...zs);
+    this.columns = Math.floor((Math.max(...xs) - this.x0) / CELL) + 1;
+    this.rows = Math.floor((Math.max(...zs) - this.z0) / CELL) + 1;
+    this.widest = Math.max(...discs.map(({ reach }) => reach));
+    this.cells = Array.from({ length: this.columns * this.rows }, () => []);
+    discs.forEach(({ x, z }, index) => this.cells[this.rowOf(z) * this.columns + this.columnOf(x)].push(index));
+  }
 
-function outsideBox(x: number, z: number, x0: number, x1: number, z0: number, z1: number): number {
-  const dx = Math.max(x0 - x, x - x1);
-  const dz = Math.max(z0 - z, z - z1);
-  return dx > 0 && dz > 0 ? Math.hypot(dx, dz) : Math.max(dx, dz);
+  private columnOf(x: number): number {
+    return Math.floor((x - this.x0) / CELL);
+  }
+
+  private rowOf(z: number): number {
+    return Math.floor((z - this.z0) / CELL);
+  }
+
+  nearest(x: number, z: number): RoadProximity {
+    const column = this.columnOf(x);
+    const row = this.rowOf(z);
+    const firstRing = Math.max(0, -column, column - this.columns + 1, -row, row - this.rows + 1);
+    const lastRing = Math.max(column, this.columns - 1 - column, row, this.rows - 1 - row);
+    let clearance = Infinity;
+    let nearest = -1;
+    for (let ring = firstRing; ring <= lastRing; ring++) {
+      if ((ring - 1) * CELL - this.widest > clearance) break;
+      this.visitRing(column, row, ring, (index) => {
+        const disc = this.discs[index];
+        const distance = Math.hypot(disc.x - x, disc.z - z) - disc.reach;
+        if (distance < clearance || (distance === clearance && index < nearest)) {
+          clearance = distance;
+          nearest = index;
+        }
+      });
+    }
+    return { clearance, y: this.discs[nearest].y };
+  }
+
+  private visitRing(column: number, row: number, ring: number, visit: (disc: number) => void): void {
+    const top = Math.max(row - ring, 0);
+    const bottom = Math.min(row + ring, this.rows - 1);
+    for (let at = top; at <= bottom; at++) {
+      const whole = Math.abs(at - row) === ring;
+      const step = whole || ring === 0 ? 1 : ring * 2;
+      for (let across = column - ring; across <= column + ring; across += step) {
+        if (across < 0 || across >= this.columns) continue;
+        for (const disc of this.cells[at * this.columns + across]) visit(disc);
+      }
+    }
+  }
 }
 
 export class Landscape {
-  private readonly discs: RoadDisc[];
+  private readonly grid: DiscGrid;
 
-  constructor(track: Track) {
+  constructor(
+    track: Track,
+    private readonly relief: Relief,
+  ) {
     const { gap } = track.definition.shortcut;
     const main = track.main.samples.map((sample) => ({
       x: sample.x,
@@ -61,43 +105,25 @@ export class Landscape {
         z: sample.z,
         reach: sample.halfWidth + track.shortcut.verge,
       }));
-    this.discs = [...main, ...branch];
+    this.grid = new DiscGrid([...main, ...branch]);
   }
 
   proximity(x: number, z: number): RoadProximity {
-    let clearance = Infinity;
-    let y = 0;
-    for (const disc of this.discs) {
-      const distance = Math.hypot(disc.x - x, disc.z - z) - disc.reach;
-      if (distance < clearance) {
-        clearance = distance;
-        y = disc.y;
-      }
-    }
-    return { clearance, y };
+    return this.grid.nearest(x, z);
   }
 
   wildness(x: number, z: number): number {
-    return smoothstep(-24, -84, z + (valueNoise(x / 40, z / 40) - 0.5) * 30);
+    return this.relief.wildness(x, z);
   }
 
   shore(x: number, z: number): number {
-    const lagoon = (Math.hypot((x - 24) / 122, (z - 18) / 64) - 1) * 64;
-    const basin = outsideBox(x, z, -274, -60, -6, 35);
-    const slipway = outsideBox(x, z, -217, -184, 30, 47);
-    const dock = Math.min(basin, slipway);
-    const coast = Math.min(172 - z, 266 - x, z + 282, x + 352);
-    const ragged = (valueNoise(x / 14, z / 14) - 0.5) * 12 * this.wildness(x, z);
-    return Math.min(Math.min(lagoon, coast) + ragged, dock);
+    return this.relief.shore(x, z);
   }
 
   height(x: number, z: number, near = this.proximity(x, z)): number {
     const wild = this.wildness(x, z);
-    const shore = this.shore(x, z);
-    const hills = valueNoise(x / 46 + 9, z / 46) * 13 + valueNoise(x / 17, z / 17) * 3;
-    const inland = lerp(1.8, 2 + hills, wild) * smoothstep(-4, lerp(1, 26, wild), shore);
-    const natural = shore < 0 ? lerp(inland, SEA_BED, clamp(-shore / lerp(1.5, 9, wild), 0, 1)) : inland;
-    const reach = lerp(5, 24, wild);
+    const natural = this.relief.natural(x, z, wild, this.shore(x, z));
+    const reach = this.relief.bank?.(x, z) ?? lerp(5, 24, wild);
     return lerp(near.y - 0.4, natural, smoothstep(1.5, 1.5 + reach, near.clearance));
   }
 }

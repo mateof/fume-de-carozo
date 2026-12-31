@@ -45,6 +45,7 @@ export const peiraoVello: TrackDefinition = {
     ],
     gap: { from: 69, to: 119 },
     minTurbo: 0.5,
+    savingDistance: 450,
   },
   ramps: [
     { road: 'main', distance: 92, length: 10, height: 1.2, lateral: 0, width: 8 },
@@ -66,6 +67,7 @@ export const peiraoVello: TrackDefinition = {
     { road: 'main', distance: 1125, lateral: -5, radius: 3.4 },
     { road: 'main', distance: 1240, lateral: 4.2, radius: 3 },
   ],
+  patches: [],
   obstacles: [
     { kind: 'granite', road: 'main', distance: 262, lateral: 1.5, radius: 1.3, height: 1.2 },
     { kind: 'bollard', road: 'main', distance: 412, lateral: 5.2, radius: 0.7, height: 1.1 },

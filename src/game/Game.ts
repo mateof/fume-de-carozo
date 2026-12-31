@@ -3,6 +3,7 @@ import { USUAL_CONDITIONS } from '../atmosphere/choices';
 import { gustArrow } from '../atmosphere/gusts';
 import type { Entrant } from '../garage/appearance';
 import { MESSAGES, type Messages } from '../i18n/messages';
+import { TRACK_NAMES, TRACK_PLACES } from '../i18n/tracks';
 import { VEHICLE_NAMES, VEHICLE_TEXTS } from '../i18n/vehicles';
 import type { Bindings } from '../input/bindings';
 import { FreshPresses } from '../input/FreshPresses';
@@ -13,15 +14,13 @@ import { InputHub } from '../input/InputHub';
 import { firstGuess, QualityGovernor } from '../render/quality';
 import { PORTRAIT_SIZE } from '../render/garage/Showroom';
 import { RaceView } from '../render/RaceView';
-import { buildRoutes } from '../sim/ai/drivingLine';
 import { PLAYER_SLOT } from '../sim/ai/field';
 import { handlingOf } from '../sim/handling';
 import { angleDelta } from '../sim/math';
 import { IDLE_INPUT } from '../sim/race';
 import { recommendedTurbo } from '../sim/shortcut';
 import { standings } from '../sim/standings';
-import { buildTrack } from '../sim/track/buildTrack';
-import { peiraoVello } from '../sim/track/peiraoVello';
+import { type Track, TRACK_IDS, type TrackId } from '../sim/track/types';
 import { COUNTDOWN_SECONDS, TICK_RATE, TURBO } from '../sim/tuning';
 import type { SimEvent } from '../sim/types';
 import { speedOf } from '../sim/vehicle';
@@ -35,6 +34,7 @@ import { ControlsScreen } from '../ui/screens/ControlsScreen';
 import { CourseScreen } from '../ui/screens/CourseScreen';
 import { GamepadScreen } from '../ui/screens/GamepadScreen';
 import { GarageScreen } from '../ui/screens/GarageScreen';
+import { LoadingScreen } from '../ui/screens/LoadingScreen';
 import { MenuScreen } from '../ui/screens/MenuScreen';
 import { PauseScreen } from '../ui/screens/PauseScreen';
 import { ResultsScreen } from '../ui/screens/ResultsScreen';
@@ -42,11 +42,13 @@ import { SettingsScreen } from '../ui/screens/SettingsScreen';
 import type { Stage } from '../ui/Stage';
 import { TouchPad } from '../ui/TouchPad';
 import { createTrackMap } from '../ui/trackMap';
+import { Courses } from './Courses';
 import { Portraits } from './Portraits';
 import { RaceSession } from './RaceSession';
 import { type RaceSetup, sessionOptions, setUpRace } from './RaceSetup';
+import { TrackLoading } from './TrackLoading';
 
-type Mode = 'menu' | 'race' | 'paused' | 'results';
+type Mode = 'menu' | 'loading' | 'race' | 'paused' | 'results';
 type OpenSheet = 'controls' | 'settings' | 'gamepad' | 'course' | 'garage';
 type Sheet = OpenSheet | null;
 
@@ -57,13 +59,13 @@ const RESULTS_GUARD = 1;
 const MAX_FRAME = 0.1;
 const PREVIEW_DELAY = 0.4;
 const POINT_AT_PLAYER = 2;
-const MENU_MAP_WIDTH = 96;
-const COURSE_MAP_WIDTH = 220;
+const MENU_MAP = { width: 96, height: 72 };
+const COURSE_MAP = { width: 240, height: 180 };
+const THUMBNAIL_MAP = { width: 112, height: 84 };
 const MENU_KEYS: Readonly<Record<string, MenuCommand>> = { ArrowUp: 'up', ArrowDown: 'down' };
 
 export class Game {
-  private readonly track = buildTrack(peiraoVello);
-  private readonly routes = buildRoutes(this.track);
+  private readonly courses = new Courses();
   private readonly view: RaceView;
   private readonly hub = new InputHub();
   private readonly audio = new GameAudio();
@@ -71,6 +73,8 @@ export class Game {
   private readonly hud: Hud;
   private readonly pad = new TouchPad(this.hub);
   private readonly menu: MenuScreen;
+  private readonly menuMap = element('canvas');
+  private readonly loadingScreen: LoadingScreen;
   private readonly courseScreen: CourseScreen;
   private readonly garageScreen: GarageScreen;
   private readonly portraits: Portraits;
@@ -82,6 +86,9 @@ export class Game {
   private readonly pauseButton: HTMLButtonElement;
   private readonly calmQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
   private readonly governor: QualityGovernor;
+  private loading: TrackLoading | null = null;
+  private mapped: TrackId | null = null;
+  private leftWhileLoading = false;
   private setup: RaceSetup;
   private session: RaceSession;
   private mode: Mode = 'menu';
@@ -103,10 +110,11 @@ export class Game {
     private readonly store: ProfileStore,
     private readonly stage: Stage,
   ) {
-    this.setup = setUpRace(this.track.definition.id, store.profile);
+    const track = this.courses.track(store.profile.settings.track);
+    this.setup = setUpRace(track.definition.id, store.profile);
     const { entrants } = this.setup;
-    this.view = new RaceView(canvas, this.track, entrants);
-    this.minimap = new Minimap(this.track, entrants, PLAYER_SLOT);
+    this.view = new RaceView(canvas, track, entrants);
+    this.minimap = new Minimap(track, entrants, PLAYER_SLOT);
     this.hud = new Hud(this.minimap);
     const coarse = window.matchMedia('(pointer: coarse)').matches;
     if (coarse) this.hub.use('touch');
@@ -121,16 +129,18 @@ export class Game {
         openSettings: () => this.openSheet('settings'),
         setUpGamepad: () => this.setUpGamepad(this.hub.gamepads.stranger),
       },
-      { map: createTrackMap(this.track, MENU_MAP_WIDTH).canvas, vehicle: portrait },
+      { map: this.menuMap, vehicle: portrait },
     );
-    this.courseScreen = new CourseScreen(
-      {
-        choose: (change) => this.chooseCourse(change),
-        race: () => this.startRace(),
-        back: () => this.closeSheet(),
-      },
-      createTrackMap(this.track, COURSE_MAP_WIDTH).canvas,
-    );
+    this.courseScreen = new CourseScreen({
+      choose: (change) => this.chooseCourse(change),
+      race: () => this.startRace(),
+      back: () => this.closeSheet(),
+    });
+    for (const id of TRACK_IDS) this.drawMap(id, THUMBNAIL_MAP, this.courseScreen.thumbnails[id]);
+    this.loadingScreen = new LoadingScreen({
+      retry: () => this.startRace(),
+      menu: () => this.openMenu(),
+    });
     this.garageScreen = new GarageScreen({
       changeCar: (change) => this.changeGarage({ car: { ...this.garage.car, ...change } }),
       changeDriver: (change) => this.changeGarage({ driver: { ...this.garage.driver, ...change } }),
@@ -167,6 +177,7 @@ export class Game {
     });
     this.results = new ResultsScreen(entrants, {
       again: () => this.startRace(),
+      changeTrack: () => this.changeTrack(),
       menu: () => this.openMenu(),
     });
     this.pauseButton = button('pause-button', () => this.pause(), icon(ICONS.pause));
@@ -177,6 +188,7 @@ export class Game {
       this.pauseButton,
       this.menu.root,
       this.courseScreen.root,
+      this.loadingScreen.root,
       this.garageScreen.root,
       this.pauseScreen.root,
       this.results.root,
@@ -188,6 +200,23 @@ export class Game {
     this.applySettings();
     this.listen(canvas);
     this.show('menu');
+  }
+
+  private get track(): Track {
+    return this.courses.track(this.view.trackId);
+  }
+
+  private drawMap(id: TrackId, { width, height }: { width: number; height: number }, canvas: HTMLCanvasElement): void {
+    createTrackMap(this.courses.track(id), width, canvas, height);
+  }
+
+  private showMaps(): void {
+    const { track } = this.settings;
+    if (track === this.mapped) return;
+    this.mapped = track;
+    this.drawMap(track, MENU_MAP, this.menuMap);
+    this.drawMap(track, COURSE_MAP, this.courseScreen.map);
+    this.drawMap(track, COURSE_MAP, this.loadingScreen.map);
   }
 
   private get settings(): Settings {
@@ -260,6 +289,7 @@ export class Game {
 
   private goBack(): void {
     if (this.sheet) this.closeSheet();
+    else if (this.mode === 'loading') this.openMenu();
     else if (this.mode === 'race') this.pause();
     else if (this.mode === 'paused') this.resume();
     else if (this.mode === 'results') this.openMenu();
@@ -278,6 +308,7 @@ export class Game {
   private activeScreen(): HTMLElement {
     if (this.sheet) return this.sheets[this.sheet];
     if (this.mode === 'paused') return this.pauseScreen.root;
+    if (this.mode === 'loading') return this.loadingScreen.root;
     return this.mode === 'results' ? this.results.root : this.menu.root;
   }
 
@@ -286,6 +317,7 @@ export class Game {
     if (JSON.stringify(entrants) !== JSON.stringify(this.setup.entrants)) this.view.changeEntrants(entrants);
     this.setup = setup;
     this.view.setHour(hour);
+    this.minimap.follow(this.track);
     this.minimap.entrants = entrants;
     this.results.entrants = entrants;
     const { vehicle } = entrants[PLAYER_SLOT].car;
@@ -293,14 +325,14 @@ export class Game {
     this.overlay.dataset.backdrop = hour === 'day' || weather === 'snow' || weather === 'wind' ? 'bright' : 'dark';
   }
 
-  private freshSetup(): RaceSetup {
-    return setUpRace(this.track.definition.id, this.store.profile);
+  private freshSetup(track = this.settings.track): RaceSetup {
+    return setUpRace(track, this.store.profile);
   }
 
   private attractSession(): RaceSession {
     this.previewIn = 0;
-    this.lineUp(this.freshSetup());
-    const session = new RaceSession(this.track, this.routes, {
+    this.lineUp(this.freshSetup(this.view.trackId));
+    const session = new RaceSession(this.track, this.courses.routesOf(this.view.trackId), {
       ...sessionOptions(this.setup),
       difficulty: 'hard',
       withPlayer: false,
@@ -327,6 +359,7 @@ export class Game {
     this.mode = mode;
     this.menu.root.hidden = mode !== 'menu' || this.sheet !== null;
     this.pauseScreen.root.hidden = mode !== 'paused' || this.sheet !== null;
+    this.loadingScreen.root.hidden = mode !== 'loading';
     this.results.root.hidden = mode !== 'results' || this.sheet !== null;
     for (const [name, root] of Object.entries(this.sheets)) root.hidden = name !== this.sheet;
     this.hud.show(mode === 'race' || mode === 'paused');
@@ -344,7 +377,7 @@ export class Game {
 
   private focusEntry(): void {
     if (this.sheet === 'garage') this.garageScreen.entry?.focus();
-    else if (this.sheet === 'course') this.courseScreen.start.focus({ preventScroll: true });
+    else if (this.sheet === 'course') this.courseScreen.entry?.focus({ preventScroll: true });
     else if (this.sheet === null && this.mode === 'menu') this.menu.start.focus({ preventScroll: true });
     else moveFocus(this.activeScreen(), 0);
   }
@@ -481,6 +514,47 @@ export class Game {
 
   private startRace(setup = this.freshSetup()): void {
     void this.stage.holdLandscape();
+    if (this.view.trackId !== this.settings.track) this.loadTrack();
+    else this.beginRace(setup);
+  }
+
+  private loadTrack(): void {
+    this.loading?.cancel();
+    this.loading = new TrackLoading(this.prepareTrack(this.settings.track));
+    this.leftWhileLoading = false;
+    this.sheet = null;
+    this.sheetBehind = null;
+    this.showLoading(this.loading);
+    this.show('loading');
+  }
+
+  private *prepareTrack(id: TrackId): Generator<number, void> {
+    yield 0;
+    this.courses.routesOf(id);
+    yield* this.view.prepareTrack(this.courses.track(id));
+  }
+
+  private showLoading({ visible, progress, failed }: TrackLoading): void {
+    this.loadingScreen.update(this.messages, { track: TRACK_NAMES[this.settings.track], visible, progress, failed });
+  }
+
+  private keepLoading(loading: TrackLoading, elapsed: number): void {
+    if (loading.failed) return;
+    const ready = loading.advance(elapsed);
+    this.showLoading(loading);
+    if (loading.failed) this.focusEntry();
+    if (!ready) return;
+    this.loading = null;
+    this.beginRace(this.freshSetup());
+    if (this.leftWhileLoading) this.pause();
+  }
+
+  private changeTrack(): void {
+    this.openMenu();
+    this.openSheet('course');
+  }
+
+  private beginRace(setup: RaceSetup): void {
     this.sheet = null;
     this.sheetBehind = null;
     this.finishedFor = 0;
@@ -488,7 +562,7 @@ export class Game {
     this.pointFor = 0;
     this.previewIn = 0;
     this.lineUp(setup);
-    this.session = new RaceSession(this.track, this.routes, sessionOptions(setup));
+    this.session = new RaceSession(this.track, this.courses.routesOf(this.view.trackId), sessionOptions(setup));
     this.hub.release();
     this.view.resetEffects();
     this.view.showCountdown(0, false);
@@ -504,6 +578,8 @@ export class Game {
   }
 
   private openMenu(): void {
+    this.loading?.cancel();
+    this.loading = null;
     this.sheet = null;
     this.sheetBehind = null;
     this.finishedFor = 0;
@@ -513,6 +589,7 @@ export class Game {
   }
 
   private pause(): void {
+    if (this.mode === 'loading') this.leftWhileLoading = true;
     if (this.mode !== 'race') return;
     this.hub.release();
     this.show('paused');
@@ -555,21 +632,25 @@ export class Game {
 
   private showChoices(): void {
     const { settings, messages, garage } = this;
-    const { language, hour, sky, difficulty } = settings;
+    const { language, track, hour, sky, difficulty } = settings;
     const { vehicle } = garage.car;
-    const usual = USUAL_CONDITIONS[this.track.definition.id];
+    const usual = USUAL_CONDITIONS[track];
+    this.showMaps();
     this.menu.update(messages, {
-      conditions: conditionsText(messages, usual, hour, sky),
+      track: TRACK_NAMES[track],
+      conditions: conditionsText(messages, track, usual, hour, sky),
       vehicle: VEHICLE_NAMES[vehicle],
       vehicleKind: VEHICLE_TEXTS[language][vehicle].kind,
     });
     this.courseScreen.update(messages, {
+      track,
+      place: TRACK_PLACES[language][track],
       hour,
       sky,
       usual,
       difficulty,
-      records: this.store.profile.records[difficulty],
-      length: this.track.main.length,
+      records: this.store.profile.records[track][difficulty],
+      length: this.courses.track(track).main.length,
     });
     this.garageScreen.update(messages, language, garage);
   }
@@ -590,6 +671,10 @@ export class Game {
     this.watchGamepads(elapsed);
     this.watchQuality(elapsed);
     const dt = Math.min(elapsed, MAX_FRAME);
+    if (this.loading) {
+      this.keepLoading(this.loading, elapsed);
+      return;
+    }
     if (this.mode === 'menu') {
       if (this.sheet === 'garage') {
         this.showGarage(dt);
@@ -722,7 +807,7 @@ export class Game {
     const car = this.session.state.cars[PLAYER_SLOT];
     if (car.finishedAt === null) return;
     if (this.setup.countsForRecords) {
-      this.records = this.store.addResult(this.setup.difficulty, car.finishedAt, car.bestLap, car.vehicle);
+      this.records = this.store.addResult(this.view.trackId, this.setup.difficulty, car.finishedAt, car.bestLap, car.vehicle);
     }
     const place = standings(this.session.state).indexOf(PLAYER_SLOT) + 1;
     const { messages } = this;

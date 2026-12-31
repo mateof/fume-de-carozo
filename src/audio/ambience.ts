@@ -1,14 +1,12 @@
 import { forecastGust } from '../atmosphere/gusts';
 import { thunderBetween } from '../atmosphere/lightning';
 import { clamp, lerp } from '../sim/math';
-import { peiraoVello } from '../sim/track/peiraoVello';
-import type { TrackDefinition, TrackId } from '../sim/track/types';
+import { TRACKS } from '../sim/track/catalog';
 import { DT } from '../sim/tuning';
 import type { CarState, RaceState } from '../sim/types';
 import { type WeatherId, WEATHER_SPECS } from '../sim/weather';
 import type { Instrument } from './sounds';
 
-const TRACKS: Record<TrackId, TrackDefinition> = { 'peirao-vello': peiraoVello };
 const FOGHORN_EVERY = 17;
 const LONGEST_STEP = 0.5;
 const OPEN_AIR = 20000;
