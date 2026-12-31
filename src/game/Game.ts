@@ -1,8 +1,12 @@
 import { GameAudio } from '../audio/GameAudio';
 import { type Entrant, PLAYER_ENTRANT, RIVAL_ENTRANTS } from '../garage/appearance';
 import { MESSAGES, type Messages } from '../i18n/messages';
+import type { Bindings } from '../input/bindings';
 import { FreshPresses } from '../input/FreshPresses';
-import { InputHub, type MenuCommand } from '../input/InputHub';
+import type { MenuCommand } from '../input/controls';
+import { gamepadFamily, gamepadName } from '../input/gamepadNames';
+import type { ConnectedPad } from '../input/Gamepads';
+import { InputHub } from '../input/InputHub';
 import { firstGuess, QualityGovernor } from '../render/quality';
 import { RaceView } from '../render/RaceView';
 import { buildDrivingLines } from '../sim/ai/drivingLine';
@@ -20,15 +24,17 @@ import { Hud } from '../ui/Hud';
 import { Minimap } from '../ui/Minimap';
 import { moveFocus, runCommand } from '../ui/navigate';
 import { ControlsScreen } from '../ui/screens/ControlsScreen';
+import { GamepadScreen } from '../ui/screens/GamepadScreen';
 import { MenuScreen } from '../ui/screens/MenuScreen';
 import { PauseScreen } from '../ui/screens/PauseScreen';
 import { ResultsScreen } from '../ui/screens/ResultsScreen';
 import { SettingsScreen } from '../ui/screens/SettingsScreen';
+import type { Stage } from '../ui/Stage';
 import { TouchPad } from '../ui/TouchPad';
 import { RaceSession } from './RaceSession';
 
 type Mode = 'menu' | 'race' | 'paused' | 'results';
-type Sheet = 'controls' | 'settings' | null;
+type Sheet = 'controls' | 'settings' | 'gamepad' | null;
 
 const ATTRACT_LAPS = 60;
 const ATTRACT_HEAD_START = 7;
@@ -60,6 +66,7 @@ export class Game {
   private readonly menu: MenuScreen;
   private readonly settingsScreen: SettingsScreen;
   private readonly controlsScreen: ControlsScreen;
+  private readonly gamepadScreen: GamepadScreen;
   private readonly pauseScreen: PauseScreen;
   private readonly results: ResultsScreen;
   private readonly pauseButton: HTMLButtonElement;
@@ -68,6 +75,9 @@ export class Game {
   private session: RaceSession;
   private mode: Mode = 'menu';
   private sheet: Sheet = null;
+  private sheetBehind: Sheet = null;
+  private gamepadsSeen = '';
+  private readonly turnedDown = new Set<string>();
   private lastFrame = 0;
   private finishedFor = 0;
   private resultsFor = 0;
@@ -78,6 +88,7 @@ export class Game {
     canvas: HTMLCanvasElement,
     private readonly overlay: HTMLElement,
     private readonly store: ProfileStore,
+    private readonly stage: Stage,
   ) {
     this.view = new RaceView(canvas, this.track, this.entrants);
     const coarse = window.matchMedia('(pointer: coarse)').matches;
@@ -87,18 +98,27 @@ export class Game {
       race: () => this.startRace(),
       openControls: () => this.openSheet('controls'),
       openSettings: () => this.openSheet('settings'),
+      setUpGamepad: () => this.setUpGamepad(this.hub.gamepads.stranger),
       chooseDifficulty: (difficulty) => this.changeSettings({ difficulty }),
     });
-    this.settingsScreen = new SettingsScreen(
-      (settings) => this.changeSettings(settings),
-      () => this.openSheet(null),
-    );
-    this.controlsScreen = new ControlsScreen(() => this.openSheet(null));
+    this.settingsScreen = new SettingsScreen({
+      change: (settings) => this.changeSettings(settings),
+      setUpGamepad: () => this.setUpGamepad(this.settingsGamepads[0] ?? null),
+      setUpOtherGamepad: () => this.setUpGamepad(this.settingsGamepads[1] ?? null),
+      toggleFullscreen: () => void this.stage.toggleFullscreen(),
+      back: () => this.closeSheet(),
+    });
+    this.controlsScreen = new ControlsScreen(() => this.closeSheet());
+    this.gamepadScreen = new GamepadScreen({
+      save: (bindings) => this.saveBindings(bindings),
+      close: () => this.closeSheet(),
+    });
     this.pauseScreen = new PauseScreen({
       resume: () => this.resume(),
       restart: () => this.startRace(),
       openControls: () => this.openSheet('controls'),
       openSettings: () => this.openSheet('settings'),
+      setUpGamepad: () => this.setUpGamepad(this.hub.gamepads.stranger),
       quit: () => this.openMenu(),
     });
     this.results = new ResultsScreen(this.entrants, {
@@ -115,6 +135,7 @@ export class Game {
       this.results.root,
       this.settingsScreen.root,
       this.controlsScreen.root,
+      this.gamepadScreen.root,
     );
     this.session = this.attractSession();
     this.applySettings();
@@ -131,7 +152,8 @@ export class Game {
   }
 
   private listen(canvas: HTMLCanvasElement): void {
-    window.addEventListener('resize', () => this.view.resize(window.innerWidth, window.innerHeight));
+    this.stage.onResize = () => this.fitStage();
+    this.stage.onFullscreen = () => this.showFullscreen();
     window.addEventListener('blur', () => this.pause());
     document.addEventListener('visibilitychange', () => {
       this.audio.setAway(document.hidden);
@@ -139,6 +161,8 @@ export class Game {
     });
     canvas.addEventListener('webglcontextlost', () => this.pause());
     this.hub.onGamepadLost = () => this.pause();
+    this.hub.gamepads.bindingsFor = (id) => this.store.bindingsFor(id);
+    this.hub.gamepads.onStrangerPress = () => this.greetStranger();
     for (const type of ['pointerup', 'keydown'] as const) {
       window.addEventListener(type, () => this.audio.unlock());
     }
@@ -150,7 +174,7 @@ export class Game {
     this.calmQuery.addEventListener('change', () => this.applySettings());
     this.hub.onDevice = (device) => {
       this.overlay.dataset.device = device;
-      this.pad.show(this.mode === 'race' && device === 'touch');
+      this.showPad();
     };
     this.overlay.dataset.device = this.hub.touching ? 'touch' : 'keyboard';
   }
@@ -180,7 +204,7 @@ export class Game {
   }
 
   private goBack(): void {
-    if (this.sheet) this.openSheet(null);
+    if (this.sheet) this.closeSheet();
     else if (this.mode === 'race') this.pause();
     else if (this.mode === 'paused') this.resume();
     else if (this.mode === 'results') this.openMenu();
@@ -189,6 +213,7 @@ export class Game {
   private activeScreen(): HTMLElement {
     if (this.sheet === 'settings') return this.settingsScreen.root;
     if (this.sheet === 'controls') return this.controlsScreen.root;
+    if (this.sheet === 'gamepad') return this.gamepadScreen.root;
     if (this.mode === 'paused') return this.pauseScreen.root;
     return this.mode === 'results' ? this.results.root : this.menu.root;
   }
@@ -211,9 +236,10 @@ export class Game {
     this.results.root.hidden = mode !== 'results' || this.sheet !== null;
     this.settingsScreen.root.hidden = this.sheet !== 'settings';
     this.controlsScreen.root.hidden = this.sheet !== 'controls';
+    this.gamepadScreen.root.hidden = this.sheet !== 'gamepad';
     this.hud.show(mode === 'race' || mode === 'paused');
     this.pauseButton.hidden = mode !== 'race';
-    this.pad.show(mode === 'race' && this.hub.touching);
+    this.showPad();
     this.hub.driving = mode === 'race';
     this.overlay.dataset.mode = mode;
     if (mode === 'race') {
@@ -223,17 +249,120 @@ export class Game {
     this.activeScreen().scrollTop = 0;
   }
 
+  private showPad(): void {
+    const { touchPad, accelerator } = this.settings;
+    const wanted = touchPad === 'always' || (touchPad === 'auto' && this.hub.touching);
+    this.overlay.dataset.pads = wanted ? accelerator : 'none';
+    this.pad.show(this.mode === 'race' && wanted);
+  }
+
   private openSheet(sheet: Sheet): void {
-    const closed = this.sheet;
+    this.sheetBehind = this.sheet;
     this.sheet = sheet;
     this.show(this.mode);
-    if (sheet !== null || closed === null) return;
-    const screen = this.mode === 'paused' ? this.pauseScreen : this.menu;
-    screen[closed].focus({ preventScroll: true });
+  }
+
+  private closeSheet(): void {
+    const closed = this.sheet;
+    if (closed === null) return;
+    this.sheet = this.sheetBehind;
+    this.sheetBehind = null;
+    if (closed === 'gamepad') this.leaveGamepadSetup();
+    this.show(this.mode);
+    const opener = this.openerOf(closed);
+    if (opener.offsetParent !== null) opener.focus({ preventScroll: this.sheet === null });
+  }
+
+  private openerOf(closed: Exclude<Sheet, null>): HTMLElement {
+    if (this.sheet === 'settings') return this.settingsScreen.setUpOpener;
+    return (this.mode === 'paused' ? this.pauseScreen : this.menu)[closed];
+  }
+
+  private get settingsGamepads(): ConnectedPad[] {
+    const { stranger, inHand } = this.hub.gamepads;
+    const shown = inHand?.mapping === 'standard' ? [stranger ?? inHand] : [inHand, stranger];
+    return shown.filter((pad) => pad !== null);
+  }
+
+  private setUpGamepad(pad: ConnectedPad | null): void {
+    if (!pad || this.sheet === 'gamepad') return;
+    this.hub.gamepads.settingUp = pad.index;
+    this.gamepadScreen.begin(pad.id);
+    this.openSheet('gamepad');
+  }
+
+  private greetStranger(): void {
+    const { stranger } = this.hub.gamepads;
+    if (!stranger || this.turnedDown.has(stranger.id)) return;
+    if (this.mode === 'menu' || this.mode === 'paused') this.setUpGamepad(stranger);
+  }
+
+  private saveBindings(bindings: Bindings): void {
+    const pad = this.gamepadBeingSetUp;
+    if (pad) this.store.saveBindings(pad.id, bindings);
+  }
+
+  private get gamepadBeingSetUp(): ConnectedPad | null {
+    const { gamepads } = this.hub;
+    return gamepads.settingUp === null ? null : gamepads.find(gamepads.settingUp);
+  }
+
+  private leaveGamepadSetup(): void {
+    const pad = this.gamepadBeingSetUp;
+    if (pad && !this.store.bindingsFor(pad.id)) this.turnedDown.add(pad.id);
+    this.hub.gamepads.settingUp = null;
+    this.hub.menuCommands();
+    this.showGamepads();
+  }
+
+  private watchGamepads(elapsed: number): void {
+    if (this.sheet === 'gamepad') {
+      const pad = this.gamepadBeingSetUp;
+      if (pad) this.gamepadScreen.update(pad, elapsed);
+      else this.closeSheet();
+      return;
+    }
+    const { inHand, stranger } = this.hub.gamepads;
+    const seen = JSON.stringify([inHand, stranger].map((pad) => pad && [pad.index, pad.id]));
+    if (seen === this.gamepadsSeen) return;
+    this.gamepadsSeen = seen;
+    this.showGamepads();
+    if (stranger && this.mode === 'race') this.hud.say(this.messages.padInRace, 'plain', 3);
+  }
+
+  private showGamepads(): void {
+    const { messages } = this;
+    const { inHand, stranger } = this.hub.gamepads;
+    this.menu.gamepad.hidden = !stranger;
+    this.pauseScreen.gamepad.hidden = !stranger;
+    this.settingsScreen.showGamepad(
+      messages,
+      this.settingsGamepads.map((pad) => ({
+        name: gamepadName(pad.id) || messages.gamepad,
+        known: pad !== stranger,
+        adjustable: pad.mapping !== 'standard',
+      })),
+    );
+    this.controlsScreen.update(messages, this.settings, {
+      family: gamepadFamily(inHand?.id),
+      bindings: inHand && this.hub.gamepads.bindingsOf(inHand),
+    });
+  }
+
+  private showFullscreen(): void {
+    const { canFillScreen, fillsScreen } = this.stage;
+    this.settingsScreen.showFullscreen(this.messages, { possible: canFillScreen, active: fillsScreen });
+  }
+
+  private fitStage(): void {
+    this.view.resize(this.stage.width, this.stage.height);
+    this.pad.fit(this.stage.turned, this.stage.height > this.stage.width);
   }
 
   private startRace(): void {
+    void this.stage.holdLandscape();
     this.sheet = null;
+    this.sheetBehind = null;
     this.finishedFor = 0;
     this.records = { race: false, lap: false };
     this.session = new RaceSession(this.track, this.lines, {
@@ -257,6 +386,7 @@ export class Game {
 
   private openMenu(): void {
     this.sheet = null;
+    this.sheetBehind = null;
     this.finishedFor = 0;
     this.session = this.attractSession();
     this.view.resetEffects();
@@ -280,6 +410,7 @@ export class Game {
     Object.assign(this.settings, change);
     this.store.save();
     this.applySettings();
+    if (change.screen === 'landscape') void this.stage.holdLandscape();
   }
 
   private applySettings(): void {
@@ -287,7 +418,8 @@ export class Game {
     const calm = settings.motion === 'on' || (settings.motion === 'auto' && this.calmQuery.matches);
     this.view.rig.settings = { mode: settings.camera, calm };
     this.view.setQuality(settings.quality === 'auto' ? this.governor.level : settings.quality);
-    this.view.resize(window.innerWidth, window.innerHeight);
+    this.stage.set(settings.screen);
+    this.fitStage();
     this.audio.setLevel(settings.volume, settings.muted);
     document.documentElement.lang = settings.language;
     this.overlay.dataset.calm = String(calm);
@@ -296,8 +428,13 @@ export class Game {
     this.pauseButton.setAttribute('aria-label', messages.pause);
     this.menu.update(messages, settings.difficulty, this.store.profile.records[settings.difficulty]);
     this.settingsScreen.update(messages, settings);
-    this.controlsScreen.update(messages);
+    this.gamepadScreen.translate(messages);
     this.pauseScreen.update(messages);
+    this.hub.selfDriven = settings.accelerator === 'auto' && settings.touchPad !== 'never';
+    this.pad.arrange(settings.steering, settings.accelerator);
+    this.showPad();
+    this.showGamepads();
+    this.showFullscreen();
   }
 
   start(): void {
@@ -313,6 +450,7 @@ export class Game {
 
   private frame(elapsed: number): void {
     for (const command of this.hub.menuCommands()) this.onCommand(command);
+    this.watchGamepads(elapsed);
     this.watchQuality(elapsed);
     const dt = Math.min(elapsed, MAX_FRAME);
     const moving = this.mode !== 'paused';

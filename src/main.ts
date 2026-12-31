@@ -3,6 +3,7 @@ import { Game } from './game/Game';
 import { MESSAGES, preferredLanguage } from './i18n/messages';
 import { loadFont } from './lettering/loadFont';
 import { ProfileStore } from './storage/profile';
+import { Stage } from './ui/Stage';
 
 function hasWebGl(): boolean {
   return document.createElement('canvas').getContext('webgl2') !== null;
@@ -11,7 +12,8 @@ function hasWebGl(): boolean {
 async function boot(): Promise<void> {
   const canvas = document.querySelector<HTMLCanvasElement>('#scene');
   const overlay = document.querySelector<HTMLElement>('#overlay');
-  if (!canvas || !overlay) throw new Error('The page has no scene or overlay');
+  const stage = document.querySelector<HTMLElement>('#stage');
+  if (!canvas || !overlay || !stage) throw new Error('The page has no stage, scene or overlay');
   const store = new ProfileStore(preferredLanguage(navigator.languages));
   await loadFont().catch((error: unknown) => console.warn('The lettering could not load', error));
   if (!hasWebGl()) {
@@ -19,7 +21,7 @@ async function boot(): Promise<void> {
     overlay.classList.add('failed');
     return;
   }
-  new Game(canvas, overlay, store).start();
+  new Game(canvas, overlay, store, new Stage(stage)).start();
   document.documentElement.classList.add('ready');
 }
 

@@ -1,20 +1,25 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Game } from '../../src/game/Game';
 import { PAD } from '../../src/input/controls';
+import type { InputHub } from '../../src/input/InputHub';
 import type { RaceSession } from '../../src/game/RaceSession';
 import { PLAYER_SLOT } from '../../src/sim/ai/field';
 import { ProfileStore } from '../../src/storage/profile';
+import { Stage } from '../../src/ui/Stage';
 import { FakeAudioContext, installFakeAudio } from '../support/fakeAudio';
+import { DECK_ID, type FakePad, fakePad, rawDeck } from '../support/fakePads';
 import { FakeElement, type FakePage, installFakePage, send } from '../support/fakeDom';
 
-const graphics = vi.hoisted(() => ({ lost: false }));
+const graphics = vi.hoisted(() => ({ lost: false, size: [0, 0] }));
 
 vi.mock('../../src/render/RaceView', () => ({
   RaceView: class {
     rig = { settings: {}, cut() {}, jolt() {}, cruise() {}, followCar() {} };
     fleet = { visuals: [] };
     setQuality() {}
-    resize() {}
+    resize(width: number, height: number) {
+      graphics.size = [width, height];
+    }
     resetEffects() {}
     showCountdown() {}
     handleEvents() {}
@@ -30,6 +35,8 @@ let page: FakePage;
 let overlay: FakeElement;
 let canvas: FakeElement;
 let game: Game;
+let stage: Stage;
+let store: ProfileStore;
 let nextFrame: (now: number) => void;
 let now: number;
 
@@ -58,8 +65,9 @@ describe('Game', () => {
     Object.assign(page.window, { requestAnimationFrame: (callback: typeof nextFrame) => (nextFrame = callback) });
     overlay = new FakeElement('main');
     canvas = new FakeElement('canvas');
-    const store = new ProfileStore('en', null);
-    game = new Game(canvas as unknown as HTMLCanvasElement, overlay as unknown as HTMLElement, store);
+    store = new ProfileStore('en', null);
+    stage = new Stage(new FakeElement('div') as unknown as HTMLElement);
+    game = new Game(canvas as unknown as HTMLCanvasElement, overlay as unknown as HTMLElement, store, stage);
     game.start();
   });
 
@@ -190,5 +198,300 @@ describe('Game', () => {
     const shown = table();
     play(1);
     expect(table()).toBe(shown);
+  });
+
+  const buttonSaying = (label: string): FakeElement | undefined =>
+    overlay
+      .querySelectorAll()
+      .find((node) => node.tag === 'button' && node.offsetParent !== null && node.textContent === label);
+  const shownScreen = (name: string): FakeElement | undefined =>
+    overlay.children.find((node) => node.classes.has(name) && node.offsetParent !== null);
+
+  function pressPad(pad: FakePad, ...buttons: number[]): void {
+    for (const button of buttons) {
+      pad.hold(button);
+      play(0.1);
+      pad.hold(button, false);
+      play(0.1);
+    }
+  }
+
+  function pullTrigger(pad: FakePad, axis: number): void {
+    for (const value of [0.4, 1, 0.4, 0]) {
+      pad.axes[axis] = value;
+      play(0.2);
+    }
+  }
+
+  it('offers to set up an unknown gamepad, asks for each control and then drives with it', () => {
+    const deck = rawDeck();
+    page.gamepads = [deck];
+    play(0.1);
+    expect(buttonSaying('New gamepad: set it up')).toBeDefined();
+    pressPad(deck, 3);
+    expect(shownScreen('setup')?.textContent).toContain('1/10');
+    play(0.5);
+    pullTrigger(deck, 8);
+    pullTrigger(deck, 9);
+    pressPad(deck, 18, 19, 3, 5, 6, 12, 3, 4);
+    expect(shownScreen('setup')?.textContent).toContain('Gamepad ready');
+    expect(store.bindingsFor(DECK_ID)).toMatchObject({
+      accelerate: { kind: 'axis', index: 8 },
+      brake: { kind: 'axis', index: 9 },
+      left: { kind: 'button', index: 18 },
+      back: { kind: 'button', index: 4 },
+    });
+    deck.hold(3);
+    play(1);
+    deck.hold(3, false);
+    play(0.1);
+    expect(shownScreen('setup')).toBeUndefined();
+    expect(overlay.dataset.mode).toBe('menu');
+    expect(buttonSaying('New gamepad: set it up')).toBeUndefined();
+    pressPad(deck, 3);
+    expect(overlay.dataset.mode).toBe('race');
+    pressPad(deck, 12);
+    expect(overlay.dataset.mode).toBe('paused');
+  });
+
+  it('does not insist with a gamepad whose set up was cancelled, but keeps the offer', () => {
+    const deck = rawDeck();
+    page.gamepads = [deck];
+    play(0.1);
+    press('New gamepad: set it up');
+    press('Cancel');
+    pressPad(deck, 3);
+    expect(shownScreen('setup')).toBeUndefined();
+    expect(store.bindingsFor(DECK_ID)).toBeNull();
+    press('New gamepad: set it up');
+    expect(shownScreen('setup')).toBeDefined();
+  });
+
+  const settingUp = (): number | null =>
+    shownScreen('setup') ? (game as unknown as { hub: InputHub }).hub.gamepads.settingUp : null;
+
+  it('sets up whichever unknown gamepad is pressed', () => {
+    const [first, second] = [rawDeck(0), fakePad({ id: 'Odd pad', index: 1, mapping: '' })];
+    page.gamepads = [first, second];
+    play(0.1);
+    pressPad(second, 3);
+    expect(settingUp()).toBe(1);
+    press('Cancel');
+    pressPad(first, 3);
+    expect(settingUp()).toBe(0);
+  });
+
+  it('gives the settings to the gamepad in use and leaves the unknown one at hand', () => {
+    store.saveBindings(DECK_ID, { accept: { kind: 'button', index: 3 } });
+    page.gamepads = [fakePad({ id: 'Odd pad', index: 0, mapping: '' }), rawDeck(1)];
+    play(0.1);
+    press('Settings');
+    press('Set up the gamepad');
+    expect(settingUp()).toBe(1);
+    press('Cancel');
+    const other = press('Set up the gamepad: Odd pad');
+    expect(settingUp()).toBe(0);
+    press('Cancel');
+    expect(page.document.activeElement).toBe(other);
+    page.gamepads = [null, rawDeck(1)];
+    play(0.1);
+    expect(buttonSaying('Set up the gamepad: Odd pad')).toBeUndefined();
+  });
+
+  it('suggests to redo the step when the control does not seem to come up', () => {
+    const odd = fakePad({ id: 'Odd pad', mapping: '', axes: [0, 0, 0] });
+    page.gamepads = [odd];
+    play(0.1);
+    press('New gamepad: set it up');
+    play(0.5);
+    const asked = (): string => {
+      const find = (node: FakeElement): FakeElement | undefined =>
+        node.classes.has('setup-ask') ? node : node.children.map(find).find((found) => found !== undefined);
+      const line = find(overlay);
+      expect(line?.attributes.get('role')).toBe('status');
+      return line?.textContent ?? '';
+    };
+    odd.axes[2] = 1;
+    play(1);
+    odd.axes[2] = -1;
+    play(2.5);
+    expect(asked()).toContain('Now let go');
+    play(1);
+    expect(asked()).toContain('Already let go? Press Redo');
+    press('Redo');
+    play(0.5);
+    expect(asked()).toContain('Press on the gamepad');
+    odd.axes[2] = 1;
+    play(0.5);
+    expect(asked()).toContain('Now let go');
+    odd.axes[2] = -1;
+    play(0.2);
+    expect(shownScreen('setup')?.textContent).toContain('2/10');
+  });
+
+  it('counts the wait again after skipping with the control held', () => {
+    const odd = fakePad({ id: 'Odd pad', mapping: '' });
+    page.gamepads = [odd];
+    play(0.1);
+    press('New gamepad: set it up');
+    play(0.5);
+    odd.hold(3);
+    play(3);
+    press('Skip');
+    play(3);
+    expect(shownScreen('setup')?.textContent).not.toContain('Already let go?');
+    play(1.5);
+    expect(shownScreen('setup')?.textContent).toContain('Already let go?');
+  });
+
+  it('does not move the menus with the gamepad being set up', () => {
+    const accept = { kind: 'button', index: 3 } as const;
+    store.saveBindings(DECK_ID, { accept });
+    const deck = rawDeck();
+    page.gamepads = [deck];
+    play(0.1);
+    press('Settings');
+    press('Set up the gamepad');
+    play(0.5);
+    pressPad(deck, 3);
+    expect(shownScreen('setup')?.textContent).toContain('2/10');
+  });
+
+  it('keeps the old set up when a new one is cancelled, and goes back to the settings', () => {
+    const before = { brake: { kind: 'button', index: 9 } } as const;
+    store.saveBindings(DECK_ID, before);
+    page.gamepads = [rawDeck()];
+    play(0.1);
+    press('Settings');
+    const opener = press('Set up the gamepad');
+    press('Skip');
+    send(page.window, 'keydown', { code: 'Escape', key: 'Escape' });
+    expect(page.document.activeElement).toBe(opener);
+    expect(store.bindingsFor(DECK_ID)).toEqual(before);
+  });
+
+  it('closes the set up when its gamepad goes away', () => {
+    page.gamepads = [rawDeck()];
+    play(0.1);
+    press('New gamepad: set it up');
+    page.gamepads = [];
+    play(0.1);
+    expect(shownScreen('setup')).toBeUndefined();
+    expect(shownScreen('menu')).toBeDefined();
+  });
+
+  it('writes the controls with the names of the gamepad in use', () => {
+    const table = (): string => shownScreen('sheet')?.textContent ?? '';
+    press('Controls');
+    expect(table()).toContain('RT');
+    const dual = fakePad({ id: 'DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)' });
+    page.gamepads = [dual];
+    play(0.1);
+    expect(table()).toContain('R2');
+    expect(table()).toContain('square');
+    expect(table()).not.toContain('RT');
+  });
+
+  const chooseOption = (name: string, value: string): void => {
+    const option = overlay
+      .querySelectorAll()
+      .find((node) => node.name === name && node.attributes.get('value') === value);
+    if (!option) throw new Error(`There is no ${name} ${value}`);
+    option.checked = true;
+    send(option, 'change');
+  };
+  const padShown = (): boolean => shownScreen('pad') !== undefined;
+  const touchScreen = (): void => {
+    send(page.window, 'pointerdown', { pointerType: 'touch', pointerId: 1 });
+    send(page.window, 'pointerup', { pointerType: 'touch', pointerId: 1 });
+  };
+
+  it('shows the touch controls to fingers and hides them for any use of the gamepad', () => {
+    press('Race');
+    expect(padShown()).toBe(false);
+    touchScreen();
+    expect(padShown()).toBe(true);
+    const pad = fakePad();
+    page.gamepads = [pad];
+    pressPad(pad, PAD.leftTrigger);
+    expect(padShown()).toBe(false);
+  });
+
+  it('always shows the touch controls when asked', () => {
+    chooseOption('touch-pad', 'always');
+    press('Race');
+    expect(padShown()).toBe(true);
+    expect(overlay.dataset.pads).toBe('auto');
+    chooseOption('accelerator', 'pedals');
+    expect(overlay.dataset.pads).toBe('pedals');
+  });
+
+  it('never shows them when asked, does not run alone and can still be paused with a finger', () => {
+    chooseOption('touch-pad', 'never');
+    touchScreen();
+    press('Race');
+    play(5);
+    expect(padShown()).toBe(false);
+    const { session } = game as unknown as { session: RaceSession };
+    expect(session.inputs[PLAYER_SLOT].throttle).toBe(0);
+    const pause = overlay.children.find((node) => node.classes.has('pause-button'));
+    expect(pause?.offsetParent).not.toBeNull();
+    pause?.click();
+    press('Settings');
+    chooseOption('touch-pad', 'auto');
+    press('Back');
+    press('Resume');
+    expect(padShown()).toBe(true);
+  });
+
+  describe('on an upright phone', () => {
+    beforeEach(() => {
+      Object.assign((stage as unknown as { handheld: object }).handheld, { matches: true });
+      Object.assign(page.window, { innerWidth: 390, innerHeight: 844 });
+      send(page.window, 'resize');
+    });
+
+    it('draws at the size of the turned stage', () => {
+      expect(graphics.size).toEqual([390, 844]);
+      chooseOption('screen', 'landscape');
+      expect(graphics.size).toEqual([844, 390]);
+    });
+
+    it('asks to hold the landscape as soon as it is chosen, and not for any other choice', () => {
+      const hold = vi.spyOn(stage, 'holdLandscape');
+      chooseOption('screen', 'auto');
+      chooseOption('steering', 'stick');
+      expect(hold).not.toHaveBeenCalled();
+      chooseOption('screen', 'landscape');
+      expect(hold).toHaveBeenCalledOnce();
+    });
+
+    it('steers along the turned stage and lets go when the phone lies down', () => {
+      chooseOption('steering', 'stick');
+      chooseOption('screen', 'landscape');
+      touchScreen();
+      press('Race');
+      play(4);
+      const pad = shownScreen('pad');
+      const zone = pad?.children.find((node) => node.classes.has('stick-zone'));
+      if (!pad || !zone) throw new Error('There is no stick');
+      zone.box = { left: 0, top: 0, right: 200, bottom: 400, width: 200, height: 400 };
+      const { session } = game as unknown as { session: RaceSession };
+      const steer = (): number => session.inputs[PLAYER_SLOT].steer;
+      send(pad, 'pointerdown', { pointerType: 'touch', pointerId: 1, clientX: 100, clientY: 100 });
+      send(page.window, 'pointermove', { pointerType: 'touch', pointerId: 1, clientX: 100, clientY: 160 });
+      play(0.1);
+      expect(steer()).toBe(1);
+      Object.assign(page.window, { innerWidth: 844, innerHeight: 390 });
+      send(page.window, 'resize');
+      play(0.1);
+      expect(steer()).toBe(0);
+    });
+  });
+
+  it('writes a missing lap time as an empty clock in the menu and in the results', () => {
+    expect(shownScreen('menu')?.textContent).toContain('-:--.--');
+    finishRace();
+    expect(shownScreen('results')?.textContent).toContain('-:--.--');
   });
 });

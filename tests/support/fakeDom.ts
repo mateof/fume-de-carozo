@@ -8,7 +8,11 @@ export class FakeElement extends EventTarget {
   readonly children: FakeElement[] = [];
   readonly dataset: Record<string, string> = {};
   readonly attributes = new Map<string, string>();
-  readonly style = { setProperty: () => {} };
+  readonly styles = new Map<string, string>();
+  readonly style = {
+    setProperty: (name: string, value: string) => void this.styles.set(name, value),
+    removeProperty: (name: string) => void this.styles.delete(name),
+  };
   readonly classes = new Set<string>();
   readonly classList = {
     add: (name: string) => void this.classes.add(name),
@@ -75,9 +79,16 @@ export class FakeElement extends EventTarget {
     }
   }
 
-  replaceChildren(...nodes: FakeElement[]): void {
+  replaceChildren(...nodes: (FakeElement | string)[]): void {
     this.children.length = 0;
+    this.text = '';
     this.append(...nodes);
+  }
+
+  closest(selector: string): FakeElement | null {
+    const [, tag, name] = /^(\w*)\.?(\w*)/.exec(selector) ?? [];
+    const matches = (!tag || this.tag === tag) && (!name || this.classes.has(name));
+    return matches ? this : (this.parent?.closest(selector) ?? null);
   }
 
   contains(node: unknown): boolean {

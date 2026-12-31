@@ -1,5 +1,5 @@
 import type { Entrant } from '../../garage/appearance';
-import { formatGap, formatTime } from '../../i18n/format';
+import { EMPTY_TIME, formatGap, formatTime } from '../../i18n/format';
 import type { Messages } from '../../i18n/messages';
 import { button, element, setText } from '../dom';
 
@@ -93,7 +93,7 @@ export class ResultsScreen {
         element('td', {}, String(index + 1)),
         element('th', { scope: 'row' }, plate, mine ? messages.you : driver.name),
         element('td', {}, total),
-        element('td', {}, row.bestLap === null ? '-' : formatTime(row.bestLap)),
+        element('td', {}, row.bestLap === null ? EMPTY_TIME : formatTime(row.bestLap)),
       );
     });
     return element('tbody', {}, ...rows);

@@ -1,12 +1,22 @@
 import type { CameraMode } from '../render/CameraRig';
 import type { QualityChoice } from '../render/quality';
 import { QUALITY_CHOICES } from '../render/quality';
+import { type Bindings, parseBindings } from '../input/bindings';
 import { LANGUAGES, type Language } from '../i18n/messages';
 import { DIFFICULTIES, type Difficulty } from '../sim/ai/skill';
 
 export type MotionChoice = 'auto' | 'on' | 'off';
 export const MOTION_CHOICES: readonly MotionChoice[] = ['auto', 'on', 'off'];
 export const CAMERA_CHOICES: readonly CameraMode[] = ['follow', 'north'];
+
+export type SteeringChoice = 'arrows' | 'stick';
+export type AcceleratorChoice = 'auto' | 'pedals';
+export type TouchPadChoice = 'auto' | 'always' | 'never';
+export type ScreenChoice = 'auto' | 'landscape';
+export const STEERING_CHOICES: readonly SteeringChoice[] = ['arrows', 'stick'];
+export const ACCELERATOR_CHOICES: readonly AcceleratorChoice[] = ['auto', 'pedals'];
+export const TOUCH_PAD_CHOICES: readonly TouchPadChoice[] = ['auto', 'always', 'never'];
+export const SCREEN_CHOICES: readonly ScreenChoice[] = ['auto', 'landscape'];
 
 export interface Settings {
   language: Language;
@@ -16,6 +26,15 @@ export interface Settings {
   quality: QualityChoice;
   camera: CameraMode;
   motion: MotionChoice;
+  steering: SteeringChoice;
+  accelerator: AcceleratorChoice;
+  touchPad: TouchPadChoice;
+  screen: ScreenChoice;
+}
+
+export interface SavedGamepad {
+  id: string;
+  bindings: Bindings;
 }
 
 export interface Records {
@@ -26,6 +45,7 @@ export interface Records {
 export interface Profile {
   settings: Settings;
   records: Record<Difficulty, Records>;
+  gamepads: SavedGamepad[];
 }
 
 export interface KeyValueStore {
@@ -46,8 +66,13 @@ export function defaultProfile(language: Language): Profile {
       quality: 'auto',
       camera: 'follow',
       motion: 'auto',
+      steering: 'arrows',
+      accelerator: 'auto',
+      touchPad: 'auto',
+      screen: 'auto',
     },
     records: { easy: empty(), normal: empty(), hard: empty() },
+    gamepads: [],
   };
 }
 
@@ -61,6 +86,15 @@ function oneOf<T extends string>(value: unknown, options: readonly T[], fallback
 
 function positiveOrNull(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null;
+}
+
+function parseGamepads(value: unknown): SavedGamepad[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((entry: unknown) => {
+    if (!isObject(entry) || typeof entry.id !== 'string') return [];
+    const bindings = parseBindings(entry.bindings);
+    return Object.keys(bindings).length > 0 ? [{ id: entry.id, bindings }] : [];
+  });
 }
 
 export function parseProfile(text: string | null, language: Language): Profile {
@@ -86,6 +120,10 @@ export function parseProfile(text: string | null, language: Language): Profile {
     quality: oneOf(settings.quality, QUALITY_CHOICES, base.quality),
     camera: oneOf(settings.camera, CAMERA_CHOICES, base.camera),
     motion: oneOf(settings.motion, MOTION_CHOICES, base.motion),
+    steering: oneOf(settings.steering, STEERING_CHOICES, base.steering),
+    accelerator: oneOf(settings.accelerator, ACCELERATOR_CHOICES, base.accelerator),
+    touchPad: oneOf(settings.touchPad, TOUCH_PAD_CHOICES, base.touchPad),
+    screen: oneOf(settings.screen, SCREEN_CHOICES, base.screen),
   };
   const records = isObject(saved.records) ? saved.records : {};
   for (const difficulty of DIFFICULTIES) {
@@ -93,6 +131,7 @@ export function parseProfile(text: string | null, language: Language): Profile {
     if (!isObject(entry)) continue;
     profile.records[difficulty] = { race: positiveOrNull(entry.race), lap: positiveOrNull(entry.lap) };
   }
+  profile.gamepads = parseGamepads(saved.gamepads);
   return profile;
 }
 
@@ -130,6 +169,15 @@ export class ProfileStore {
     } catch {
       return false;
     }
+  }
+
+  bindingsFor(id: string): Bindings | null {
+    return this.profile.gamepads.find((gamepad) => gamepad.id === id)?.bindings ?? null;
+  }
+
+  saveBindings(id: string, bindings: Bindings): void {
+    this.profile.gamepads = [...this.profile.gamepads.filter((gamepad) => gamepad.id !== id), { id, bindings }];
+    this.save();
   }
 
   addResult(difficulty: Difficulty, race: number, lap: number | null): { race: boolean; lap: boolean } {
