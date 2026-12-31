@@ -1,13 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { forecastGust } from '../../src/atmosphere/gusts';
 import { strikeOf } from '../../src/atmosphere/lightning';
-import { ambienceAt, isOverPuddle, WeatherNoises } from '../../src/audio/ambience';
+import { ambienceAt, WeatherNoises } from '../../src/audio/ambience';
 import type { HissOptions } from '../../src/audio/sounds';
 import { createRace } from '../../src/sim/race';
-import { isInPuddle } from '../../src/sim/puddles';
 import { buildTrack } from '../../src/sim/track/buildTrack';
 import { placeOnRoad, pointAt } from '../../src/sim/track/locate';
 import { peiraoVello } from '../../src/sim/track/peiraoVello';
+import type { PuddleDefinition } from '../../src/sim/track/types';
 import { TICK_RATE } from '../../src/sim/tuning';
 import type { RaceState } from '../../src/sim/types';
 import type { WeatherId } from '../../src/sim/weather';
@@ -21,7 +21,7 @@ function thunderTicks(state: RaceState, seconds: number): number[] {
     if (delay === 0) heard.push(state.tick);
   };
   const noises = new WeatherNoises({ tone: () => {}, hiss });
-  for (state.tick = 1; state.tick < seconds * TICK_RATE; state.tick += 1) noises.update(state, state.cars[0], 0);
+  for (state.tick = 1; state.tick < seconds * TICK_RATE; state.tick += 1) noises.update(track, state, state.cars[0], 0);
   return heard;
 }
 
@@ -59,17 +59,20 @@ describe('ambience', () => {
     expect(thunderTicks(raceIn('drizzle'), 40)).toHaveLength(0);
   });
 
-  it('hears the same puddles the simulation puts on the road', () => {
-    const state = raceIn('storm');
-    const [car] = state.cars;
+  it('splashes on the puddles the simulation puts on the road, and only in the storm', () => {
+    const splashes = (weather: WeatherId, puddle: PuddleDefinition, share: number): number => {
+      const state = raceIn(weather);
+      const [car] = state.cars;
+      const { x, y, z } = pointAt(track.main, puddle.distance, puddle.lateral + puddle.radius * share);
+      Object.assign(car, { x, y, z, airborne: false, place: placeOnRoad(track.main, x, z, null) });
+      const hiss = vi.fn();
+      new WeatherNoises({ tone: () => {}, hiss }).update(track, state, car, 30);
+      return hiss.mock.calls.length;
+    };
     for (const puddle of peiraoVello.puddles) {
-      for (const share of [0, 0.8, 1.25]) {
-        const { x, y, z } = pointAt(track.main, puddle.distance, puddle.lateral + puddle.radius * share);
-        Object.assign(car, { x, y, z, airborne: false, place: placeOnRoad(track.main, x, z, null) });
-        expect(isOverPuddle(state, car)).toBe(isInPuddle(track, car));
-      }
+      expect(splashes('storm', puddle, 0.8)).toBe(1);
+      expect(splashes('storm', puddle, 1.25)).toBe(0);
+      expect(splashes('drizzle', puddle, 0)).toBe(0);
     }
-    state.conditions.weather = 'drizzle';
-    expect(isOverPuddle(state, car)).toBe(false);
   });
 });

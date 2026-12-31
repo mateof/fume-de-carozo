@@ -1,14 +1,11 @@
 import {
-  BoxGeometry,
   DynamicDrawUsage,
   Euler,
   Group,
   InstancedMesh,
   type Material,
   Matrix4,
-  MeshBasicMaterial,
   Quaternion,
-  type ShaderMaterial,
   Vector3,
 } from 'three';
 import type { Entrant } from '../../garage/appearance';
@@ -18,7 +15,8 @@ import type { Track } from '../../sim/track/types';
 import type { CarInput, CarState, RaceState } from '../../sim/types';
 import { linearColor, PALETTE } from '../core/palette';
 import { WATER_LEVEL } from '../world/water';
-import { createBlobShadows, createHeadlights } from './groundGlow';
+import { borrowFleetParts, type FleetParts, returnFleetParts } from './fleetParts';
+import { createGroundGlow } from './groundGlow';
 import { buildVehicle } from './models';
 import type { Motion, PartPose, RunningPart, VehicleModel } from './models/vehicleModel';
 import type { CarPose } from './pose';
@@ -28,6 +26,8 @@ const HEADLIGHT_LENGTH = 19;
 const HEADLIGHT_WIDTH = 9;
 const SHADOW_LENGTH = 4.9;
 const SHADOW_WIDTH = 2.9;
+const SHADOW_ORDER = 2;
+const HEADLIGHT_ORDER = 3;
 const HEAD_SHAKE_TIME = 0.8;
 const FASTEST_GAIT = 17;
 const COW_DRAUGHT = 0.78;
@@ -52,6 +52,7 @@ export class CarFleet {
   readonly visuals: CarVisual[];
   readonly anchors: Anchors[];
   private readonly batch: VehicleBatch;
+  private readonly shared: FleetParts = borrowFleetParts();
   private readonly tailLights: InstancedMesh;
   private readonly shadows: InstancedMesh;
   private readonly headlights: InstancedMesh;
@@ -65,11 +66,12 @@ export class CarFleet {
     const models = entrants.map(buildVehicle);
     this.anchors = models.map(({ tails, exhaust, smoke, chimney }) => ({ tails, exhaust, smoke, chimney }));
     this.batch = new VehicleBatch(models, paint);
-    this.tailLights = new InstancedMesh(new BoxGeometry(0.1, 0.16, 0.42), new MeshBasicMaterial(), count * 2);
+    const { tail, tailLight, ground, shadow, headlight } = this.shared;
+    this.tailLights = new InstancedMesh(tail, tailLight, count * 2);
     this.tailLights.instanceMatrix.setUsage(DynamicDrawUsage);
     this.tailLights.frustumCulled = false;
-    this.shadows = createBlobShadows(count);
-    this.headlights = createHeadlights(count);
+    this.shadows = createGroundGlow(count, ground, shadow, SHADOW_ORDER);
+    this.headlights = createGroundGlow(count, ground, headlight, HEADLIGHT_ORDER);
     this.group.add(this.batch.mesh, this.tailLights, this.shadows, this.headlights);
     this.visuals = entrants.map(() => ({
       x: 0,
@@ -109,7 +111,7 @@ export class CarFleet {
 
   setHeadlights(power: number): void {
     this.headlights.visible = power > 0;
-    (this.headlights.material as ShaderMaterial).uniforms.power.value = power;
+    if (power > 0) this.shared.headlight.uniforms.power.value = power;
   }
 
   land(car: number, strength: number): void {
@@ -269,10 +271,7 @@ export class CarFleet {
 
   dispose(): void {
     this.batch.dispose();
-    for (const mesh of [this.tailLights, this.shadows, this.headlights]) {
-      mesh.dispose();
-      mesh.geometry.dispose();
-      (mesh.material as Material).dispose();
-    }
+    for (const mesh of [this.tailLights, this.shadows, this.headlights]) mesh.dispose();
+    returnFleetParts();
   }
 }

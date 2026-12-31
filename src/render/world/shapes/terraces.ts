@@ -3,9 +3,10 @@ import { nextRandom } from '../../../sim/random';
 import { PALETTE } from '../../core/palette';
 import { ShapeBuilder } from '../../core/ShapeBuilder';
 
-const SCHIST = [0x7d7668, 0x8f8776, 0x6a6459];
+const SCHIST = [0x7f8080, 0x949389, 0x636668];
+const COPING = 0xc2c0b4;
 const SLATE = 0x3b444b;
-const VINE = [0x6fa53c, 0x8fbf48, 0x558a35];
+const VINE = [0x6fa53c, 0x8fbf48, 0x4f8a35, 0xd2a93a];
 const ROSE = 0xf2b8c0;
 const GRAPE = 0x5a2f6e;
 const IRON = 0x3a4347;
@@ -25,13 +26,22 @@ export function vineRow(seed: number): BufferGeometry {
   return builder.build();
 }
 
-export function dryWall(height: number): BufferGeometry {
+export function terraceWall(height: number): BufferGeometry {
   const random = { seed: 9 };
   const builder = new ShapeBuilder();
-  builder.box([6.4, height + 1, 0.8], SCHIST[2], { at: [0, height / 2 - 0.5, 0] });
+  builder.box([6.6, height + 1, 0.9], SCHIST[2], { at: [0, height / 2 - 0.5, 0] });
+  const courses = 2;
+  for (let course = 0; course < courses; course++) {
+    const tall = height / courses;
+    for (let i = 0; i < 3; i++) {
+      const wide = 1.7 + nextRandom(random) * 0.45;
+      builder.box([wide, tall * 0.84, 1.1 + nextRandom(random) * 0.14], SCHIST[(i + course) % 2], {
+        at: [-2.1 + i * 2.1 + (course % 2) * 0.35, tall * (course + 0.5), 0],
+      });
+    }
+  }
   for (let i = 0; i < 4; i++) {
-    const tall = 0.3 + nextRandom(random) * 0.3;
-    builder.box([1.55, tall, 1], SCHIST[i % 2], { at: [-2.4 + i * 1.6, height + tall / 2 - 0.15, 0], turn: [0, nextRandom(random) * 0.1, 0] });
+    builder.box([1.56, 0.3 + nextRandom(random) * 0.16, 1.5], COPING, { at: [-2.4 + i * 1.6, height + 0.1, 0] });
   }
   return builder.build();
 }
@@ -123,6 +133,6 @@ export function grapeWagon(): BufferGeometry {
     builder.box([0.1, 1.6, 0.1], IRON, { at: [x * 0.9, 1.6, 0.8] });
     builder.sphere(0.22, PALETTE.sodium, { at: [x * 0.9, 2.45, 0.8], glow: 5 });
   }
-  for (const side of [-1, 1]) builder.box([3.4, 0.34, 0.22], PALETTE.maize, { at: [0, 1.3, side * 0.96], glow: 1.9 });
+  for (const side of [-1, 1]) builder.box([3.4, 0.4, 0.34], PALETTE.foam, { at: [0, 1.3, side * 0.96], glow: 0.7 });
   return builder.build();
 }

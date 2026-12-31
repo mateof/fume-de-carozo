@@ -1,15 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Entrant } from '../../src/garage/appearance';
-import { PAINTS } from '../../src/garage/paints';
+import { cssPaint, PAINTS } from '../../src/garage/paints';
 import { Game } from '../../src/game/Game';
 import { PAD } from '../../src/input/controls';
 import type { InputHub } from '../../src/input/InputHub';
 import type { RaceSession } from '../../src/game/RaceSession';
 import { PLAYER_SLOT } from '../../src/sim/ai/field';
+import { handlingOf } from '../../src/sim/handling';
+import { recommendedTurbo } from '../../src/sim/shortcut';
 import { buildTrack } from '../../src/sim/track/buildTrack';
 import { TRACKS } from '../../src/sim/track/catalog';
+import { peiraoVello } from '../../src/sim/track/peiraoVello';
 import type { Track } from '../../src/sim/track/types';
-import { ProfileStore } from '../../src/storage/profile';
+import { parseProfile, ProfileStore } from '../../src/storage/profile';
+import { Hud } from '../../src/ui/Hud';
 import type { Minimap } from '../../src/ui/Minimap';
 import { Stage } from '../../src/ui/Stage';
 import { createTrackMap } from '../../src/ui/trackMap';
@@ -22,6 +26,7 @@ const graphics = vi.hoisted(() => ({
   size: [0, 0],
   entrants: [] as Entrant[],
   hour: '',
+  quality: '',
   portraits: [] as string[],
   broken: false,
   released: 0,
@@ -65,7 +70,9 @@ vi.mock('../../src/render/RaceView', () => ({
       return { x: 100, y: 50 };
     }
     renderShowroom() {}
-    setQuality() {}
+    setQuality(level: string) {
+      graphics.quality = level;
+    }
     resize(width: number, height: number) {
       graphics.size = [width, height];
     }
@@ -79,6 +86,8 @@ vi.mock('../../src/render/RaceView', () => ({
     }
   },
 }));
+
+const kept = new Map<string, string>();
 
 let page: FakePage;
 let overlay: FakeElement;
@@ -113,7 +122,11 @@ describe('Game', () => {
     Object.assign(page.window, { requestAnimationFrame: (callback: typeof nextFrame) => (nextFrame = callback) });
     overlay = new FakeElement('main');
     canvas = new FakeElement('canvas');
-    store = new ProfileStore('en', null);
+    kept.clear();
+    store = new ProfileStore('en', {
+      getItem: (key) => kept.get(key) ?? null,
+      setItem: (key, value) => void kept.set(key, value),
+    });
     stage = new Stage(new FakeElement('div') as unknown as HTMLElement);
     game = new Game(canvas as unknown as HTMLCanvasElement, overlay as unknown as HTMLElement, store, stage);
     game.start();
@@ -616,6 +629,56 @@ describe('Game', () => {
     expect(sessionOf().state.conditions.weather).toBe('fog');
   });
 
+  it('remembers the garage the next time the game is opened', () => {
+    pressStarting('Lura');
+    chooseOption('vehicle', 'pota');
+    press('Paint');
+    chooseOption('paint', 'violet');
+    const { car } = parseProfile([...kept.values()][0] ?? null, 'en').garage;
+    expect(car).toMatchObject({ vehicle: 'pota', paint: PAINTS.violet });
+  });
+
+  it('does not lower the quality of the race because of the garage', () => {
+    const crawl = (): void => {
+      for (let frame = 0; frame < 200; frame++) nextFrame((now += 1000 / 20));
+    };
+    const before = graphics.quality;
+    pressStarting('Lura');
+    crawl();
+    expect(graphics.quality).toBe(before);
+    press('Done');
+    crawl();
+    expect(graphics.quality).not.toBe(before);
+  });
+
+  it('shows in the map and in the results the colours, numbers and names of those who race', () => {
+    const { car, driver } = store.profile.garage;
+    Object.assign(car, { vehicle: 'centola', paint: PAINTS.blue, number: 23 });
+    Object.assign(driver, { name: 'Iria' });
+    finishRace();
+    const { minimap } = game as unknown as { minimap: Minimap };
+    expect(minimap.entrants).toEqual(graphics.entrants);
+    const rows = shownScreen('results')?.children[0].children.find((node) => node.tag === 'table')?.children[1].children;
+    const shown = (rows ?? []).map(({ children }) => {
+      const [plate] = children[1].children;
+      return [plate.textContent, children[1].text, plate.styles.get('--paint')].join();
+    });
+    const racing = graphics.entrants.map(({ car, driver }) => [car.number, driver.name, cssPaint(car.paint)].join());
+    expect(shown.sort()).toEqual(racing.sort());
+    expect(shown).toContain(['23', 'Iria', cssPaint(PAINTS.blue)].join());
+  });
+
+  it('marks on the cob the turbo that the shortcut needs with the chosen vehicle', () => {
+    const mark = vi.spyOn(Hud.prototype, 'markShortcutTurbo');
+    const track = buildTrack(peiraoVello);
+    Object.assign(store.profile.garage.car, { vehicle: 'carro' });
+    Object.assign(store.profile.settings, { sky: 'snow' });
+    press('Race');
+    const needed = recommendedTurbo(track, handlingOf('carro', 'snow'));
+    expect(mark.mock.lastCall).toEqual([needed]);
+    expect(needed).not.toBe(recommendedTurbo(track, handlingOf('lura', 'snow')));
+  });
+
   function crossTheLine(): void {
     press('Race');
     play(5);
@@ -636,7 +699,8 @@ describe('Game', () => {
     play(2);
     press('Menu');
     pressStarting('Peirao Vello');
-    chooseOption('sky', 'usual');
+    chooseOption('hour', 'night');
+    chooseOption('sky', 'drizzle');
     press('Back');
     crossTheLine();
     expect(store.profile.records['peirao-vello'].easy).toMatchObject({ race: expect.any(Number), raceVehicle: 'lura' });

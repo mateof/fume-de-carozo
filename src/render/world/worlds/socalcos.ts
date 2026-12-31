@@ -1,20 +1,22 @@
-import { type Group, type Material, Vector3 } from 'three';
+import { Color, type Group, type Material, Vector3 } from 'three';
+import type { HourId } from '../../../atmosphere/hours';
 import { clamp, lerp, smoothstep } from '../../../sim/math';
 import { pointAt } from '../../../sim/track/locate';
+import { socalcos } from '../../../sim/track/socalcos';
 import type { Track } from '../../../sim/track/types';
 import type { Atmosphere } from '../../atmosphere/looks';
 import { placeInChunks, placeInstances, type Spot } from '../../core/instances';
 import { linearColor } from '../../core/palette';
 import type { Landscape } from '../landscape';
-import { outsideBox, type Relief, SEA_BED, valueNoise } from '../relief';
+import { outsideBox, type Relief, type RoadProximity, SEA_BED, valueNoise } from '../relief';
 import { type Area, facingRoad, scatter, split } from '../scenery';
 import { fishingBoat } from '../shapes/harbour';
 import {
   chestnutTree,
-  dryWall,
   grapeRail,
   hillsideChapel,
   roseBush,
+  terraceWall,
   VINE_ROW,
   vineRow,
   wineCellar,
@@ -23,28 +25,50 @@ import { house } from '../shapes/village';
 import type { WorldPlan } from '../worldPlan';
 
 const AREA: Area = { x: -400, z: -250, width: 750, depth: 395 };
-const VALLEY = { x0: -300, x1: 234, z0: -164, z1: 1000 };
 const RAVINE = { x0: -53.5, x1: -6.5, z0: -400, z1: -30 };
 const RIVER = { from: 146, to: 214 };
-const LOW = { base: 2.6, rise: 6.6 };
 const JUMP_Z = -76;
-const HIGH = { step: 2.3, width: 9, terraces: 14 };
-const RISER = 0.7;
-const CHAPEL = { x: 166, z: -27, turn: 0.35 };
-const ROW_GAP = 4.3;
-const WALL_ROWS = 4;
+const TERRACE = { first: 6.5, width: 8, step: 2.5, count: 5 };
+const SUMMIT = TERRACE.first + TERRACE.width * TERRACE.count;
+const SNAP = 3.2;
+const LOWEST = 1.3;
+const FAR_BANK = 2.6;
+const VINES_AT = [2.7, 5.6];
+const CHAPEL = { x: 158, z: -26, turn: 0.1 };
 
-function terraced(climb: number): number {
-  const level = Math.floor(climb);
-  return level + smoothstep(RISER, 1, climb - level);
+interface Climb {
+  along: number;
+  dirX: number;
+  dirZ: number;
 }
 
-function meander(x: number, z: number): number {
-  return (valueNoise(x / 60 + 2, z / 60) - 0.5) * 18;
+function climbAt(x: number, z: number, near: RoadProximity): Climb {
+  if (z > RIVER.to) return { along: z - RIVER.to, dirX: 0, dirZ: 1 };
+  const away = Math.hypot(x - near.x, z - near.z) || 1;
+  return { along: near.clearance, dirX: (x - near.x) / away, dirZ: (z - near.z) / away };
 }
 
-function upTheValley(x: number, z: number): number {
-  return outsideBox(x, z, VALLEY.x0, VALLEY.x1, VALLEY.z0, VALLEY.z1) + meander(x, z);
+function terracesAt(along: number): number {
+  return clamp(Math.floor((along - TERRACE.first) / TERRACE.width) + 1, 0, TERRACE.count);
+}
+
+function slopeAt(x: number, z: number): number {
+  if (z > RIVER.to) return 1;
+  const uphill = smoothstep(42, 50 + Math.max(-110 - z, 0) * 0.8, outsideBox(x, z, RAVINE.x0, RAVINE.x1, RAVINE.z0, RAVINE.z1));
+  return 2 * Math.min(uphill, smoothstep(119, 105, z)) - 1;
+}
+
+const HEIGHTS = [...socalcos.points, ...socalcos.shortcut.points];
+
+function roadLevel(x: number, z: number): number {
+  let total = 0;
+  let weights = 0;
+  for (const point of HEIGHTS) {
+    const weight = 1 / ((point.x - x) ** 2 + (point.z - z) ** 2 + 30) ** 2;
+    total += point.y * weight;
+    weights += weight;
+  }
+  return total / weights - 0.4;
 }
 
 function aroundRavine(x: number, z: number): number {
@@ -52,10 +76,6 @@ function aroundRavine(x: number, z: number): number {
   const bend = Math.sin((z - JUMP_Z) / 38) * 16 * beyond;
   const ragged = (valueNoise(x / 13 + 5, z / 13) - 0.5) * lerp(1.4, 15, beyond);
   return outsideBox(x + bend, z, RAVINE.x0, RAVINE.x1, RAVINE.z0, RAVINE.z1) + ragged;
-}
-
-function lineAt(line: number, x: number): number {
-  return line + Math.sin(x / 45) * 7;
 }
 
 const relief: Relief = {
@@ -67,100 +87,95 @@ const relief: Relief = {
     return Math.min(river, aroundRavine(x, z));
   },
 
-  bank(x, z) {
-    return lerp(4.5, 13, smoothstep(0, 18, aroundRavine(x, z)));
+  bank: () => 4,
+
+  natural(x, z, _wild, shore, near) {
+    const base = z > RIVER.to ? FAR_BANK : roadLevel(x, z);
+    const terraces = terracesAt(climbAt(x, z, near).along);
+    const ground = Math.max(base + terraces * TERRACE.step * slopeAt(x, z), LOWEST);
+    return shore < 0 ? lerp(ground, SEA_BED, clamp(-shore / 1.3, 0, 1)) : ground;
   },
 
-  natural(x, z, _wild, shore) {
-    const low = LOW.base + smoothstep(118, -126, z + meander(x, z)) * LOW.rise;
-    const climb = clamp(upTheValley(x, z) / HIGH.width, 0, HIGH.terraces);
-    const across = clamp((z - RIVER.to - 4) / HIGH.width, 0, HIGH.terraces);
-    const inland = (z > RIVER.to ? LOW.base : low) + terraced(Math.max(climb, across)) * HIGH.step;
-    return shore < 0 ? lerp(inland, SEA_BED, clamp(-shore / 1.3, 0, 1)) : inland;
+  settle(x, z, near) {
+    const { along, dirX, dirZ } = climbAt(x, z, near);
+    const terrace = clamp(Math.round((along - TERRACE.first) / TERRACE.width), 0, TERRACE.count - 1);
+    const wall = TERRACE.first + terrace * TERRACE.width;
+    if (Math.abs(along - wall) > SNAP) return { x, z, near };
+    const shift = (along < wall ? wall - 0.15 : wall + 0.35) - along;
+    const clearance = z > RIVER.to ? near.clearance : near.clearance + shift;
+    return { x: x + dirX * shift, z: z + dirZ * shift, near: { ...near, clearance } };
   },
 };
 
-interface Edge {
-  x: number;
-  z: number;
-  outX: number;
-  outZ: number;
-}
-
-function valleyEdges(): Edge[] {
-  const { x0, x1, z0 } = VALLEY;
-  const edges: Edge[] = [];
-  for (let z = RIVER.from - 18; z > z0; z -= VINE_ROW) edges.push({ x: x0, z, outX: -1, outZ: 0 });
-  for (let x = x0; x < x1; x += VINE_ROW) edges.push({ x, z: z0, outX: 0, outZ: -1 });
-  for (let z = z0; z < RIVER.from - 18; z += VINE_ROW) edges.push({ x: x1, z, outX: 1, outZ: 0 });
-  return edges;
-}
-
-function onContour(landscape: Landscape, { x, z, outX, outZ }: Edge, height: number): Spot {
-  let out = height;
-  for (let i = 0; i < 5; i++) out = height - meander(x + outX * out, z + outZ * out);
-  const at = { x: x + outX * out, z: z + outZ * out };
-  return { ...at, y: landscape.height(at.x, at.z), turn: outX === 0 ? 0 : Math.PI / 2 };
-}
-
 function isWood(x: number, z: number): boolean {
-  return valueNoise(x / 44 + 7, z / 44) > 0.77;
+  return valueNoise(x / 44 + 7, z / 44) > 0.8;
 }
 
 function isRoomFor(landscape: Landscape, { x, z }: Spot, clearance: number): boolean {
   return landscape.proximity(x, z).clearance > clearance && landscape.shore(x, z) > 3.5;
 }
 
-function* addHighTerraces(group: Group, landscape: Landscape, material: Material): Generator<void, void> {
-  const edges = valleyEdges();
-  const walls: Spot[] = [];
-  const vines: Spot[] = [];
-  for (let terrace = 0; terrace < 10; terrace++) {
-    for (const edge of edges) {
-      const wall = onContour(landscape, edge, (terrace + 0.94) * HIGH.width);
-      if (isRoomFor(landscape, wall, 6)) walls.push({ ...wall, y: wall.y - HIGH.step + 0.5 });
-      for (const share of terrace < 5 ? [0.18, 0.5] : [0.35]) {
-        const row = onContour(landscape, edge, (terrace + share) * HIGH.width);
-        if (isRoomFor(landscape, row, 4.8)) vines.push(row);
+function isFree(taken: Spot[], { x, z }: Spot, room: number): boolean {
+  return taken.every((other) => Math.hypot(other.x - x, other.z - z) > (other.scale ?? 1) * room);
+}
+
+function contour(track: Track, landscape: Landscape, out: number): Spot[] {
+  const spots: Spot[] = [];
+  for (const road of [track.main, track.shortcut]) {
+    for (const side of [-1, 1]) {
+      let last: Spot | null = null;
+      for (let distance = 0; distance < road.length; distance += 0.5) {
+        const { halfWidth } = pointAt(road, distance, 0);
+        const { x, z, tx, tz } = pointAt(road, distance, side * (halfWidth + road.verge + out));
+        if (last && Math.hypot(x - last.x, z - last.z) < VINE_ROW) continue;
+        if (Math.abs(landscape.proximity(x, z).clearance - out) > 0.3) continue;
+        last = { x, y: 0, z, turn: -Math.atan2(tz, tx) };
+        spots.push(last);
       }
     }
-    yield;
   }
-  group.add(placeInChunks(dryWall(HIGH.step), material, walls));
+  for (let x = AREA.x; x < AREA.x + AREA.width; x += VINE_ROW) spots.push({ x, y: 0, z: RIVER.to + out, turn: 0 });
+  return spots.map((spot) => ({ ...spot, y: landscape.height(spot.x, spot.z) }));
+}
+
+function wallAt(landscape: Landscape, { x, z, turn = 0 }: Spot): { top: number; drop: number } {
+  const [acrossX, acrossZ] = [Math.sin(turn) * 0.6, Math.cos(turn) * 0.6];
+  const sides = [-1, 1].map((side) => landscape.height(x + acrossX * side, z + acrossZ * side));
+  return { top: Math.max(...sides), drop: Math.abs(sides[0] - sides[1]) };
+}
+
+function* addTerraces(group: Group, track: Track, landscape: Landscape, material: Material, taken: Spot[]): Generator<void, void> {
+  const walls: Spot[] = [];
+  const vines: Spot[] = [];
+  const roses: Spot[] = [];
+  for (let terrace = 0; terrace < TERRACE.count; terrace++) {
+    const wall = TERRACE.first + terrace * TERRACE.width;
+    for (const spot of contour(track, landscape, wall)) {
+      const { top, drop } = wallAt(landscape, spot);
+      if (drop > 0.7 && isRoomFor(landscape, spot, 5) && isFree(taken, spot, 6)) walls.push({ ...spot, y: top - TERRACE.step });
+    }
+    yield;
+    for (const row of VINES_AT) {
+      let planted = false;
+      for (const spot of contour(track, landscape, wall + row)) {
+        const free = isRoomFor(landscape, spot, 5) && !isWood(spot.x, spot.z) && isFree(taken, spot, 9);
+        if (free) (planted ? vines : roses).push(spot);
+        planted = free;
+      }
+      yield;
+    }
+  }
+  group.add(placeInChunks(terraceWall(TERRACE.step), material, walls));
   yield;
-  for (const [index, spots] of split(vines, 2).entries()) {
+  for (const [index, spots] of split(vines, 3).entries()) {
     group.add(placeInChunks(vineRow(3 + index), material, spots, false));
     yield;
   }
+  group.add(placeInChunks(roseBush(), material, roses, false));
 }
 
-function* addLowVineyards(group: Group, landscape: Landscape, material: Material, taken: Spot[]): Generator<void, void> {
-  const vines: Spot[] = [];
-  const walls: Spot[] = [];
-  const roses: Spot[] = [];
-  for (let row = 0; VALLEY.z0 + row * ROW_GAP < RIVER.from - 8; row++) {
-    let planted = false;
-    for (let x = VALLEY.x0 + 4; x < VALLEY.x1; x += VINE_ROW) {
-      const z = lineAt(VALLEY.z0 + row * ROW_GAP, x);
-      const spot = { x, y: landscape.height(x, z), z, turn: -Math.atan((Math.cos(x / 45) * 7) / 45) };
-      const free =
-        landscape.proximity(x, z).clearance < 70 &&
-        isRoomFor(landscape, spot, 4.8) &&
-        upTheValley(x, z) < 0 &&
-        !isWood(x, z) &&
-        taken.every((other) => Math.hypot(other.x - x, other.z - z) > (other.scale ?? 1) * 9);
-      if (free && !planted) roses.push({ ...spot, x: x - 3.6, scale: 1.2 });
-      if (free) (row % WALL_ROWS === 0 ? walls : vines).push(spot);
-      planted = free;
-    }
-    yield;
-  }
-  group.add(placeInChunks(dryWall(1), material, walls));
-  for (const [index, spots] of split(vines, 3).entries()) {
-    group.add(placeInChunks(vineRow(11 + index), material, spots, false));
-    yield;
-  }
-  group.add(placeInChunks(roseBush(), material, roses.filter((spot) => isRoomFor(landscape, spot, 1.6)), false));
+function highestAround(landscape: Landscape, { x, z }: Vector3): number {
+  return Math.max(...[-4, 0, 4].map((ahead) => landscape.height(x, z + ahead)));
 }
 
 function railPoints(track: Track, landscape: Landscape): Vector3[] {
@@ -169,7 +184,7 @@ function railPoints(track: Track, landscape: Landscape): Vector3[] {
     const { x, y, z } = pointAt(track.main, distance, lateral);
     return new Vector3(x, y + 0.1, z);
   };
-  const stops = [across(lower, 26), across(lower, 13), across(lower, -13), across(upper, -13), across(upper, 13), across(upper, 27)];
+  const stops = [across(lower, 20), across(lower, 13), across(lower, -13), across(upper, -13), across(upper, 13), across(upper, 27)];
   return stops.flatMap((stop, index) => {
     const next = stops[index + 1];
     if (!next) return [stop];
@@ -177,7 +192,7 @@ function railPoints(track: Track, landscape: Landscape): Vector3[] {
     return Array.from({ length: steps }, (_, step) => {
       const point = stop.clone().lerp(next, step / steps);
       const isCrossing = index === 1 || index === 3;
-      if (!isCrossing && step > 0) point.y = landscape.height(point.x, point.z) + 0.6;
+      if (!isCrossing && step > 0) point.y = highestAround(landscape, point) + 0.5;
       return point;
     });
   });
@@ -186,7 +201,7 @@ function railPoints(track: Track, landscape: Landscape): Vector3[] {
 function addBuildings(group: Group, landscape: Landscape, material: Material, rail: Vector3[]): Spot[] {
   const cellarAt = rail[0];
   const cellars = [
-    { x: cellarAt.x - 11, z: cellarAt.z - 3 },
+    { x: cellarAt.x - 11, z: cellarAt.z + 1 },
     { x: 116, z: 66 },
     { x: -196, z: 44 },
   ].map(({ x, z }) => facingRoad(landscape, { x, y: landscape.height(x, z), z }));
@@ -194,15 +209,15 @@ function addBuildings(group: Group, landscape: Landscape, material: Material, ra
   const chapel = { ...CHAPEL, y: landscape.height(CHAPEL.x, CHAPEL.z), scale: 1 };
   group.add(placeInstances(hillsideChapel(), material, [chapel]));
   const homes = scatter(landscape, AREA, {
-    tries: 1500,
+    tries: 3600,
     seed: 26,
     spacing: 13,
     accepts: (x, z, clearance) =>
-      clearance > 8 &&
-      clearance < 26 &&
+      clearance > TERRACE.first &&
+      clearance < 32 &&
+      Math.abs(((clearance - TERRACE.first) % TERRACE.width) - TERRACE.width / 2) < 0.9 &&
       landscape.shore(x, z) > 9 &&
-      upTheValley(x, z) < 2 &&
-      valueNoise(x / 70 + 4, z / 70) > 0.76 &&
+      valueNoise(x / 70 + 4, z / 70) > 0.72 &&
       [chapel, ...cellars, ...rail].every((other) => Math.hypot(other.x - x, other.z - z) > 15),
   }).map((spot) => facingRoad(landscape, spot));
   const kinds = [house(2, 0x9b937f, 0x3b444b), house(1, 0xb8b09b, 0x454f56)];
@@ -218,15 +233,28 @@ function addTrees(group: Group, landscape: Landscape, material: Material, taken:
     accepts: (x, z, clearance) =>
       clearance > 6 &&
       landscape.shore(x, z) > 3 &&
-      (isWood(x, z) || landscape.shore(x, z) < 8) &&
-      upTheValley(x, z) < 90 &&
+      (isWood(x, z) || landscape.shore(x, z) < 8 || clearance > SUMMIT) &&
+      clearance < 85 &&
       taken.every((other) => Math.hypot(other.x - x, other.z - z) > (other.scale ?? 1) * 10),
   });
   split(trees, 2).forEach((spots, index) => group.add(placeInChunks(chestnutTree(21 + index), material, spots)));
 }
 
-function adapt(look: Atmosphere): Atmosphere {
-  return look.sand === 0 ? look : { ...look, flakes: 'leaves', spray: look.haze, sprayShare: 0.1 };
+const GOLDEN = {
+  haze: linearColor(0xf0c488, 0.82),
+  sun: new Color(0xffb560),
+  skyLight: new Color(0xa9bce8),
+  seaCrest: linearColor(0xe0a878),
+  glint: linearColor(0xffd9a0, 1.1),
+};
+
+function gild(look: Atmosphere): Atmosphere {
+  return { ...look, ...GOLDEN, sunPower: Math.max(look.sunPower, 7.5), sunFrom: [-46, 21, -20], fill: look.fill * 0.62, hazeDensity: Math.min(look.hazeDensity, 0.0105) };
+}
+
+function adapt(look: Atmosphere, hour: HourId): Atmosphere {
+  const lit = hour === 'dawn' && look.rain.share === 0 && look.snow === 0 ? gild(look) : look;
+  return look.sand === 0 ? lit : { ...lit, flakes: 'leaves', spray: lit.haze, sprayShare: 0.1 };
 }
 
 export const socalcosWorld: WorldPlan = {
@@ -234,12 +262,13 @@ export const socalcosWorld: WorldPlan = {
   margin: 130,
   water: { x: -780, z: -400, width: 1500, depth: 900 },
   ground: {
-    built: linearColor(0x7a7358),
-    wild: linearColor(0x8a8150),
+    built: linearColor(0x6f7650),
+    wild: linearColor(0x74804a),
     builtShore: linearColor(0x55534a),
     wildShore: linearColor(0x5c594e),
     surf: 0,
     plain: false,
+    terraced: true,
   },
   road: { asphalt: 0x464a50, stone: 0x7d7668, grass: 0x66703f, dirt: 0x7a6247 },
   lamps: { every: 58, built: 0xffb878, wild: 0xffcf9c, wildShare: 1 },
@@ -249,9 +278,7 @@ export const socalcosWorld: WorldPlan = {
     group.add(placeInstances(grapeRail(rail), marks, [{ x: 0, y: 0, z: 0 }]));
     const taken = addBuildings(group, landscape, solid, rail);
     yield;
-    yield* addHighTerraces(group, landscape, solid);
-    yield;
-    yield* addLowVineyards(group, landscape, solid, taken);
+    yield* addTerraces(group, track, landscape, solid, taken);
     yield;
     addTrees(group, landscape, solid, taken);
     group.add(

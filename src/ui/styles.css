@@ -344,6 +344,7 @@ dt {
 
 dd {
   font: 400 1.15rem/1.2 var(--lettering);
+  white-space: nowrap;
 }
 
 .pick {
@@ -466,6 +467,7 @@ dd {
   align-self: start;
   min-height: 2.75rem;
   padding-inline: 0.9rem 1.2rem;
+  white-space: nowrap;
 }
 
 .back svg {
@@ -492,9 +494,10 @@ dd {
 
 .course-body {
   display: grid;
+  grid-template-rows: auto auto auto minmax(0, max-content) auto;
   gap: 0.9rem;
   width: min(33rem, 100%);
-  min-height: 100%;
+  height: 100%;
   align-content: center;
 }
 
@@ -505,13 +508,8 @@ dd {
   align-items: center;
 }
 
-.course-about .back {
-  grid-column: 1 / -1;
-}
-
 .course-about canvas {
-  grid-area: 2 / 2 / span 2;
-  width: 11rem;
+  width: 9.5rem;
   aspect-ratio: 4 / 3;
 }
 
@@ -528,14 +526,17 @@ dd {
   color: var(--foam);
 }
 
-.course-choices {
-  display: grid;
+.course-choices .scroll-area {
   gap: 0.8rem;
+}
+
+.course-about .records,
+.course-note {
+  grid-column: 1 / -1;
 }
 
 .course-note {
   min-height: 1.4em;
-  margin-top: -0.4rem;
   font-size: 0.9rem;
   color: var(--mist);
 }
@@ -546,20 +547,115 @@ dd {
 }
 
 .course-start {
-  position: sticky;
-  z-index: 1;
-  bottom: calc(-1 * var(--edge-bottom));
   display: grid;
-  padding-block: 0.6rem 0.5rem;
-  background: linear-gradient(rgb(4 16 20 / 0), rgb(4 16 20) 0.6rem);
 }
 
-.course {
-  scroll-padding-bottom: 5.5rem;
+.scroll-frame {
+  --hidden: 0px;
+  --fade: 1.8rem;
+  position: relative;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
 }
 
-.strip.tracks {
+.scroll-area {
+  position: relative;
+  display: grid;
+  align-content: start;
+  min-width: 0;
+  padding: 0.4rem 0.6rem;
+  margin-inline: -0.6rem;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  scroll-padding-block: var(--fade) calc(var(--hidden) + var(--fade));
+}
+
+.more-above > .scroll-area {
+  mask: linear-gradient(transparent, black var(--fade));
+}
+
+.more-below > .scroll-area {
+  clip-path: inset(0 0 var(--hidden));
+  mask: linear-gradient(to top, transparent var(--hidden), black calc(var(--hidden) + var(--fade)));
+}
+
+.more-above.more-below > .scroll-area {
+  clip-path: none;
+  mask: linear-gradient(transparent, black var(--fade), black calc(100% - var(--fade)), transparent);
+}
+
+.scroll-more {
+  position: absolute;
+  inset: auto auto calc(var(--hidden) - 0.55rem) 50%;
+  display: none;
+  place-items: center;
+  width: 2.6rem;
+  height: 1.5rem;
+  translate: -50% 0;
+  border-radius: 0.6rem;
+  background: var(--ink);
+  pointer-events: none;
+}
+
+.more-below > .scroll-more {
+  display: grid;
+}
+
+.scroll-frame > span svg {
+  width: 1.2rem;
+  height: 1.2rem;
+  fill: none;
+  stroke: var(--maize);
+  stroke-width: 3.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.scroll-row > .strip {
+  position: relative;
   grid-area: auto;
+}
+
+.more-before > .strip {
+  mask: linear-gradient(90deg, transparent, black var(--fade));
+}
+
+.more-after > .strip {
+  mask: linear-gradient(270deg, transparent, black var(--fade));
+}
+
+.more-before.more-after > .strip {
+  mask: linear-gradient(90deg, transparent, black var(--fade), black calc(100% - var(--fade)), transparent);
+}
+
+.scroll-before,
+.scroll-after {
+  position: absolute;
+  inset-block: 50% auto;
+  display: none;
+  place-items: center;
+  width: 1.5rem;
+  height: 2.6rem;
+  translate: 0 -50%;
+  border-radius: 0.6rem;
+  background: var(--ink);
+  pointer-events: none;
+}
+
+.scroll-before {
+  left: -0.6rem;
+}
+
+.scroll-after {
+  right: -0.6rem;
+}
+
+.more-before > .scroll-before,
+.more-after > .scroll-after {
+  display: grid;
 }
 
 .strip.tracks .picker-row {
@@ -571,6 +667,13 @@ dd {
 
 .strip.tracks canvas {
   aspect-ratio: 4 / 3;
+}
+
+.strip.tracks .picker-option:last-child::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 100%;
+  width: 0.4rem;
 }
 
 .loading {
@@ -606,6 +709,7 @@ dd {
 }
 
 .records .with {
+  white-space: normal;
   font: 0.82rem/1.3 system-ui, sans-serif;
   color: var(--mist);
 }
@@ -728,13 +832,10 @@ dd {
 
 .garage-groups {
   grid-area: info;
-  display: grid;
-  align-content: start;
+}
+
+.garage-groups .scroll-area {
   gap: 1rem;
-  padding: 0.4rem 0.6rem 0.6rem;
-  margin-inline: -0.6rem;
-  overflow: hidden auto;
-  touch-action: pan-y;
 }
 
 .garage-done {
@@ -850,7 +951,7 @@ dd {
     inset 0 -7px 0 var(--maize);
 }
 
-.turned .garage-groups,
+.turned .scroll-area,
 .turned .strip {
   touch-action: none;
 }
@@ -1190,6 +1291,15 @@ kbd {
 .results-actions {
   grid-template-columns: 2fr 1.3fr 1fr;
   gap: 0.7rem;
+}
+
+.results-actions button {
+  padding-inline: 0.6rem;
+  white-space: nowrap;
+}
+
+.results-actions .primary {
+  font-size: clamp(1.25rem, 6.2cqw, 1.7rem);
 }
 
 .hud {
@@ -1900,22 +2010,13 @@ kbd {
     background: rgb(4 16 20 / 0.88);
   }
 
-  .course-body {
-    align-content: start;
-  }
-
   .hours .choice-row {
     grid-auto-flow: row;
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   .course-about canvas {
-    grid-row: 2;
-    width: 8.5rem;
-  }
-
-  .course-about .records {
-    grid-column: 1 / -1;
+    width: 6.6rem;
   }
 
   .garage {
@@ -2128,38 +2229,101 @@ kbd {
     background: rgb(4 16 20 / 0.86);
   }
 
+  .course {
+    padding-block: 0.7rem;
+  }
+
   .course-body {
-    grid-template-columns: minmax(0, 0.7fr) minmax(0, 1fr);
-    align-content: start;
-    gap: 0.6rem 1.4rem;
+    grid-template:
+      'back map tracks' auto
+      'name name choices' auto
+      'records records choices' auto
+      'note note choices' minmax(0, 1fr)
+      'start start choices' auto / 7.2rem 5.8rem minmax(0, 1fr);
+    align-content: stretch;
+    gap: 0.5rem 0.9rem;
     width: 100%;
   }
 
   .course-about {
-    grid-template-columns: minmax(0, 1fr);
-    align-content: start;
-    position: sticky;
-    top: 0;
-    grid-row: 1 / span 3;
-    align-self: start;
-  }
-
-  .course .strip.tracks,
-  .course-choices {
-    grid-column: 2;
+    display: contents;
   }
 
   .course-about canvas {
-    grid-area: auto;
-    width: min(100%, 9.5rem);
+    grid-area: map;
+    width: 100%;
+    max-width: 5.6rem;
+    justify-self: end;
+  }
+
+  .course-name {
+    grid-area: name;
+    gap: 0.1rem;
+    font-size: 0.88rem;
   }
 
   .course-about .records {
-    gap: 1.2rem;
+    grid-area: records;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+
+  .course-note {
+    grid-area: note;
+    font-size: 0.82rem;
+    line-height: 1.25;
   }
 
   .course-start {
-    grid-column: 2;
+    grid-area: start;
+  }
+
+  .course .back {
+    padding-inline: 0.7rem 0.9rem;
+  }
+
+  .course .track-strip {
+    grid-area: tracks;
+  }
+
+  .course-choices {
+    grid-area: choices;
+  }
+
+  .course-choices .scroll-area {
+    gap: 0.25rem;
+    padding-block: 0.2rem;
+  }
+
+  .course .choice legend {
+    margin-bottom: 0.15rem;
+    font-size: 0.85rem;
+  }
+
+  .course .compact .choice-option > span {
+    min-height: 2.75rem;
+  }
+
+  .skies .choice-row {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .skies .choice-option > span {
+    padding-inline: 0.3rem;
+  }
+
+  .course .choice-option b {
+    font-size: 0.86rem;
+  }
+
+  .course .skies b {
+    font-size: clamp(0.76rem, 2cqw, 0.86rem);
+  }
+
+  .course .choice-option small {
+    margin-top: 0.15rem;
+    font-size: 0.75rem;
+    line-height: 1.2;
   }
 
   .hours .choice-row {
@@ -2177,6 +2341,24 @@ kbd {
     align-content: stretch;
     gap: 0.45rem 1.2rem;
     background: linear-gradient(90deg, transparent 34%, rgb(4 16 20 / 0.9) 44%);
+  }
+
+  .garage:not([data-tab='vehicle']) {
+    grid-template:
+      'back tabs' auto
+      'model info' minmax(0, 1fr)
+      'done info' auto / minmax(10.5rem, 1fr) minmax(0, 30.4rem);
+    row-gap: 0.35rem;
+  }
+
+  .garage-groups .scroll-area {
+    gap: 0.5rem;
+    padding-block: 0.2rem;
+  }
+
+  .results-actions :is(.primary, .secondary) {
+    padding-inline: 0.4rem;
+    font-size: 1.25rem;
   }
 
   .garage .primary {
@@ -2215,6 +2397,57 @@ kbd {
 
   .strip .picker-row {
     grid-template-columns: repeat(12, 3.5rem);
+  }
+}
+
+@container stage (max-height: 32rem) and (max-width: 40rem) and (orientation: landscape) {
+  .skies .choice-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@container stage (max-height: 32rem) and (min-width: 52rem) and (orientation: landscape) {
+  .garage:not([data-tab='vehicle']) {
+    grid-template-columns: minmax(10.5rem, 1fr) minmax(0, 37rem);
+  }
+
+  .garage-groups .scroll-area {
+    gap: 0.34rem;
+  }
+
+  .garage-groups :is(.picker, .choice, .volume, .driver-name) {
+    display: grid;
+    grid-template-columns: 6.2rem minmax(0, 1fr);
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .garage-groups legend {
+    float: left;
+    margin: 0;
+    font-size: 0.85rem;
+    line-height: 1.2;
+  }
+
+  .garage-groups .picked {
+    display: block;
+    margin: 0;
+  }
+
+  .garage-groups .volume {
+    grid-template-columns: 6.2rem minmax(0, 1fr) 2.4rem;
+  }
+
+  .garage-groups .driver-name {
+    grid-template-columns: 6.2rem minmax(0, 1fr) auto;
+  }
+
+  .garage-groups .driver-name label {
+    grid-column: auto;
+  }
+
+  .garage-groups :is(.driver-name input, .driver-name button, .choice-option > span) {
+    min-height: 2.75rem;
   }
 }
 

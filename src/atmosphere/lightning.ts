@@ -1,5 +1,6 @@
 import { clamp, lerp, smoothstep } from '../sim/math';
 import { nextRandom } from '../sim/random';
+import type { RaceConditions } from '../sim/types';
 
 const INTERVAL = 9;
 const LATEST_START = 3.5;
@@ -23,6 +24,10 @@ export function flashAt(seed: number, seconds: number): number {
   const since = seconds - at;
   if (since <= 0 || since >= RISE + FADE) return 0;
   return power * smoothstep(0, RISE, since) * clamp(1 - (since - RISE) / FADE, 0, 1);
+}
+
+export function flashSeen({ weather, windSeed }: RaceConditions, seconds: number, calm: boolean): number {
+  return weather === 'storm' && !calm ? flashAt(windSeed, seconds) : 0;
 }
 
 export function thunderBetween(seed: number, from: number, to: number): Strike | null {

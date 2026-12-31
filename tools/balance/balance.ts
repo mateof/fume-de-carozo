@@ -3,7 +3,7 @@ import { buildTrack } from '../../src/sim/track/buildTrack';
 import { TRACKS } from '../../src/sim/track/catalog';
 import { VEHICLE_SPECS, VEHICLES, type VehicleId } from '../../src/sim/vehicles';
 import { WEATHERS } from '../../src/sim/weather';
-import { MOST_ON_ONE_TRACK, MOST_OVER_THE_SEASON, MOST_TRACKS_WON, mostWins, PILOTS, raceAlone, type VehicleShares } from './measure';
+import { MOST_ON_ONE_TRACK, MOST_OVER_THE_SEASON, MOST_TRACKS_WON, mostWins, PILOTS, raceAlone, type TimeShares } from './measure';
 
 const SEEDS = (process.argv[2] ?? '1,2,3').split(',').map(Number);
 const TIME_PER_TOP_SPEED = 1.1;
@@ -28,11 +28,11 @@ function spreadOf(shares: number[][]): number {
 
 interface PilotReport {
   table: Record<string, string | number>[];
-  tracks: VehicleShares[];
+  tracks: TimeShares[];
 }
 
 function measurePilot(pilot: keyof typeof PILOTS): PilotReport {
-  const tracks: VehicleShares[] = [];
+  const tracks: TimeShares[] = [];
   const relative = new Map<VehicleId, number[]>(VEHICLES.map((vehicle) => [vehicle, []]));
   const rows = new Map<VehicleId, Record<string, string | number>>(VEHICLES.map((vehicle) => [vehicle, {}]));
   const podiums = new Map<VehicleId, number>(VEHICLES.map((vehicle) => [vehicle, 0]));
@@ -54,7 +54,7 @@ function measurePilot(pilot: keyof typeof PILOTS): PilotReport {
         if (place < 3) podiums.set(vehicle, podiums.get(vehicle)! + 1);
       });
     }
-    tracks.push(Object.fromEntries([...relative].map(([vehicle, shares]) => [vehicle, mean(shares.slice(raced))])) as VehicleShares);
+    tracks.push(new Map([...relative].map(([vehicle, shares]) => [vehicle, mean(shares.slice(raced))])));
     const spread = spreadOf([...relative.values()].map((shares) => shares.slice(raced)));
     console.log(`${pilot} driver on ${definition.id}, best to worst ${spread.toFixed(2)} %, ${verdict(spread, MOST_ON_ONE_TRACK)}`);
   }

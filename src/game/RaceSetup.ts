@@ -1,4 +1,4 @@
-import { chooseConditions, type Conditions, isUsual } from '../atmosphere/choices';
+import { chooseConditions, type Conditions, isUsual, USUAL_CONDITIONS } from '../atmosphere/choices';
 import type { Entrant } from '../garage/appearance';
 import { gridWith, vehiclesOf } from '../garage/grid';
 import type { Difficulty } from '../sim/ai/skill';
@@ -18,7 +18,7 @@ export function setUpRace(track: TrackId, { settings, garage }: Profile, random 
     ...chooseConditions(track, hour, sky, random),
     entrants: gridWith(garage),
     difficulty,
-    countsForRecords: isUsual(hour, sky),
+    countsForRecords: isUsual(USUAL_CONDITIONS[track], hour, sky),
   };
 }
 

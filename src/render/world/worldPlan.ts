@@ -1,4 +1,5 @@
 import type { Color, Group, Material } from 'three';
+import type { HourId } from '../../atmosphere/hours';
 import type { Track } from '../../sim/track/types';
 import type { Atmosphere } from '../atmosphere/looks';
 import type { Landscape } from './landscape';
@@ -18,6 +19,7 @@ export interface GroundLook {
   wildShore: Color;
   surf: number;
   plain: boolean;
+  terraced?: boolean;
 }
 
 export interface RoadLook {
@@ -56,5 +58,5 @@ export interface WorldPlan {
   lamps: LampLook;
   beam: { x: number; z: number; rise: number } | null;
   decorate(decoration: Decoration): Generator<void, Moving[]>;
-  adapt?(atmosphere: Atmosphere): Atmosphere;
+  adapt?(atmosphere: Atmosphere, hour: HourId): Atmosphere;
 }

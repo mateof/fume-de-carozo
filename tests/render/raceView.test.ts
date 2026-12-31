@@ -1,128 +1,128 @@
-import { type BufferGeometry, Mesh, type Object3D, type Scene, type ShaderMaterial } from 'three';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { PLAYER_ENTRANT } from '../../src/garage/appearance';
+import { Color, FogExp2, HemisphereLight, type Scene, Texture } from 'three';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { HourId } from '../../src/atmosphere/hours';
+import { strikeOf } from '../../src/atmosphere/lightning';
+import { PLAYER_ENTRANT, RIVAL_ENTRANTS } from '../../src/garage/appearance';
+import { gridWith, vehiclesOf } from '../../src/garage/grid';
+import { atmosphereOf } from '../../src/render/atmosphere/looks';
+import { CarFleet } from '../../src/render/cars/CarFleet';
 import { poseOf } from '../../src/render/cars/pose';
 import { RaceView } from '../../src/render/RaceView';
 import { createRace, IDLE_INPUT } from '../../src/sim/race';
-import { buildTrack } from '../../src/sim/track/buildTrack';
-import { TRACKS } from '../../src/sim/track/catalog';
-import { placeOnRoad, pointAt, poseAt } from '../../src/sim/track/locate';
-import type { Track } from '../../src/sim/track/types';
-import { DT } from '../../src/sim/tuning';
-import { FakeElement, installFakePage } from '../support/fakeDom';
-
-const graphics = vi.hoisted(() => ({ compile: vi.fn() }));
+import { TICK_RATE } from '../../src/sim/tuning';
+import type { RaceState } from '../../src/sim/types';
+import type { WeatherId } from '../../src/sim/weather';
+import { FakeRenderer } from '../support/fakeRenderer';
+import { track } from '../sim/helpers';
 
 vi.mock('three', async (original) => {
-  const three = await original<typeof import('three')>();
-  return {
-    ...three,
-    WebGLRenderer: class {
-      shadowMap = {};
-      info = { render: { calls: 0, triangles: 0 }, reset() {} };
-      compile = graphics.compile;
-      setPixelRatio() {}
-      setSize() {}
-      getPixelRatio = () => 1;
-      getContext = () => ({ isContextLost: () => false });
-    },
-    PMREMGenerator: class {
-      fromScene = () => ({ texture: null });
-      dispose() {}
-    },
-  };
+  const { FakeReflections, FakeRenderer: WebGLRenderer } = await import('../support/fakeRenderer');
+  return { ...(await original<typeof import('three')>()), WebGLRenderer, PMREMGenerator: FakeReflections };
 });
-
-vi.mock('three/addons/postprocessing/EffectComposer.js', () => ({
-  EffectComposer: class {
-    renderTarget1 = {};
-    renderTarget2 = {};
-    addPass() {}
-    setPixelRatio() {}
+vi.mock('three/addons/postprocessing/EffectComposer.js', async () => ({
+  EffectComposer: (await import('../support/fakeRenderer')).FakeComposer,
+}));
+vi.mock('three/addons/postprocessing/OutputPass.js', () => ({ OutputPass: class {} }));
+vi.mock('three/addons/postprocessing/UnrealBloomPass.js', () => ({
+  UnrealBloomPass: class {
+    strength = 0;
     setSize() {}
   },
 }));
-
-vi.mock('../../src/render/core/textures', async (original) => ({
-  ...(await original<typeof import('../../src/render/core/textures')>()),
-  createPuffTexture: () => null,
+vi.mock('../../src/render/core/textures', () => ({
+  createNoiseTexture: () => new Texture(),
+  createPuffTexture: () => new Texture(),
 }));
 
-const peirao = buildTrack(TRACKS['peirao-vello']);
-const cabo = buildTrack(TRACKS['estrada-do-cabo']);
+const FRAME = { x: 0, y: 0, width: 300, height: 200 };
+const SEED = 7;
+const entrants = gridWith(PLAYER_ENTRANT);
 
-function prepare(view: RaceView, track: Track): void {
-  for (const _ of view.prepareTrack(track)) continue;
+let view: RaceView;
+
+function raceIn(weather: WeatherId): RaceState {
+  return createRace(track, { seed: 1, cars: entrants.length, vehicles: vehiclesOf(entrants), weather, windSeed: SEED });
 }
 
-function sceneOf(view: RaceView): Scene {
-  return (view as unknown as { scene: Scene }).scene;
+function draw(state: RaceState): void {
+  view.update(state.cars.map(poseOf), state, state.cars.map(() => IDLE_INPUT), 0, 1 / 60);
+  view.render();
 }
 
-function geometriesOf(root: Object3D): BufferGeometry[] {
-  const geometries: BufferGeometry[] = [];
-  root.traverse((item) => {
-    if (item instanceof Mesh) geometries.push(item.geometry);
-  });
-  return geometries;
+function scene(): Scene {
+  let root = view.fleet.group.parent;
+  while (root?.parent) root = root.parent;
+  return root as Scene;
 }
 
-function draw(view: RaceView, track: Track, distance = 0): void {
-  const race = createRace(track, { seed: 1, cars: 1, weather: 'clear' });
-  const { x, y, z } = pointAt(track.main, distance, 0);
-  Object.assign(race.cars[0], { x, y, z, place: placeOnRoad(track.main, x, z, null) });
-  view.update(race.cars.map(poseOf), race, [IDLE_INPUT], 0, DT);
-}
+const canvas = (): HTMLCanvasElement =>
+  ({
+    addEventListener() {},
+    getContext: () => ({
+      createImageData: (width: number, height: number) => ({ data: new Uint8ClampedArray(width * height * 4) }),
+      putImageData() {},
+    }),
+  }) as unknown as HTMLCanvasElement;
 
-describe('changing the track of the picture', () => {
-  let view: RaceView;
-
+describe('RaceView', () => {
   beforeEach(() => {
-    const page = installFakePage();
-    Object.assign(page.window, { devicePixelRatio: 1 });
-    graphics.compile.mockReset();
-    view = new RaceView(new FakeElement('canvas') as unknown as HTMLCanvasElement, peirao, [PLAYER_ENTRANT]);
+    vi.stubGlobal('window', { devicePixelRatio: 1 });
+    view = new RaceView(canvas(), track, entrants);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it.each([
+    ['day', 'snow'],
+    ['dusk', 'fog'],
+    ['night', 'storm'],
+  ] as [HourId, WeatherId][])('draws the hour and the sky of the race: %s, %s', (hour, weather) => {
+    view.rig.settings = { mode: 'follow', calm: true };
+    view.setHour(hour);
+    draw(raceIn(weather));
+    const look = atmosphereOf(hour, weather);
+    expect((scene().fog as FogExp2).density).toBe(look.hazeDensity);
+    expect((scene().background as Color).getHex()).toBe(look.haze.getHex());
+    expect(FakeRenderer.latest.toneMappingExposure).toBe(look.exposure);
   });
 
-  it('frees the world that is left behind and draws only the new one', () => {
-    const { world } = view as unknown as { world: { group: Object3D } };
-    const old = new Set(geometriesOf(world.group));
-    const freed = new Set<BufferGeometry>();
-    for (const geometry of old) geometry.addEventListener('dispose', () => freed.add(geometry));
-    prepare(view, cabo);
-    expect(view.trackId).toBe('estrada-do-cabo');
-    expect(freed.size).toBe(old.size);
-    expect(geometriesOf(sceneOf(view)).filter((geometry) => old.has(geometry))).toEqual([]);
+  it('lights the storm up with each strike, but never with reduced motion', () => {
+    const state = raceIn('storm');
+    state.tick = Math.round((strikeOf(SEED, 1).at + 0.16) * TICK_RATE);
+    const skylight = (calm: boolean): number => {
+      view.rig.settings = { mode: 'follow', calm };
+      draw(state);
+      return scene().children.find((child) => child instanceof HemisphereLight)?.intensity ?? 0;
+    };
+    const { fill } = atmosphereOf('night', 'storm');
+    expect(skylight(true)).toBe(fill);
+    expect(skylight(false)).toBeGreaterThan(fill * 1.2);
   });
 
-  it('gives the new track the light of the hour and the weather, even when they are the same', () => {
-    draw(view, peirao);
-    prepare(view, cabo);
-    draw(view, cabo);
-    const surges: ShaderMaterial[] = [];
-    sceneOf(view).traverse((item) => {
-      if (item instanceof Mesh && item.material.uniforms?.raceTime) surges.push(item.material);
-    });
-    const { atmosphere } = view as unknown as { atmosphere: { airlight: number } };
-    expect(surges).toHaveLength(2);
-    for (const { uniforms } of surges) expect(uniforms.light.value).toBeCloseTo(0.45 + atmosphere.airlight * 0.5);
+  it('gets its own exposure back after showing the garage', () => {
+    const state = raceIn('snow');
+    view.setHour('dusk');
+    draw(state);
+    const outside = FakeRenderer.latest.exposures.at(-1);
+    view.showroom.show(PLAYER_ENTRANT);
+    view.renderShowroom(FRAME);
+    expect(FakeRenderer.latest.exposures.at(-1)).not.toBe(outside);
+    draw(state);
+    expect(FakeRenderer.latest.exposures.at(-1)).toBe(outside);
   });
 
-  it('puts the cars on the ground of the new track', () => {
-    prepare(view, cabo);
-    const highest = 760;
-    draw(view, cabo, highest);
-    expect(view.fleet.visuals[0].ground).toBeCloseTo(poseAt(cabo.main, highest).y, 1);
-  });
-
-  it('races on the new track although its materials could not be compiled beforehand', () => {
-    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    graphics.compile.mockImplementation(() => {
-      throw new Error('lost');
-    });
-    expect(() => prepare(view, cabo)).not.toThrow();
-    expect(view.trackId).toBe('estrada-do-cabo');
-    expect(warned).toHaveBeenCalledOnce();
-    warned.mockRestore();
+  it('frees each group of cars it stops drawing, and never the ones it draws', () => {
+    const freed = vi.spyOn(CarFleet.prototype, 'dispose');
+    const first = view.fleet;
+    view.changeEntrants(gridWith(RIVAL_ENTRANTS[0]));
+    expect(freed.mock.instances).toEqual([first]);
+    expect(first.group.parent).toBeNull();
+    view.showroom.show(PLAYER_ENTRANT);
+    view.showroom.show(RIVAL_ENTRANTS[1]);
+    expect(freed).toHaveBeenCalledTimes(2);
+    view.drawPortrait(RIVAL_ENTRANTS[2], canvas());
+    expect(freed).toHaveBeenCalledTimes(3);
+    expect(freed.mock.instances).not.toContain(view.fleet);
+    view.showroom.show(RIVAL_ENTRANTS[3]);
+    expect(new Set(freed.mock.instances).size).toBe(4);
   });
 });

@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { chooseConditions, isUsual } from '../../src/atmosphere/choices';
 import { HOURS } from '../../src/atmosphere/hours';
+import { setUpRace } from '../../src/game/RaceSetup';
 import { MESSAGES } from '../../src/i18n/messages';
 import { WEATHERS } from '../../src/sim/weather';
+import { defaultProfile } from '../../src/storage/profile';
 import { conditionsText } from '../../src/ui/conditionsText';
 
 const usual = { hour: 'night', weather: 'drizzle' } as const;
@@ -19,10 +21,22 @@ describe('conditions of a quick race', () => {
     expect(new Set(WEATHERS.map((_, index) => at((index + 0.5) / WEATHERS.length).weather))).toEqual(new Set(WEATHERS));
   });
 
-  it('count for the records only when both are left as usual', () => {
-    expect(isUsual('usual', 'usual')).toBe(true);
-    expect(isUsual('night', 'usual')).toBe(false);
-    expect(isUsual('usual', 'random')).toBe(false);
+  it('count for the records when they are the usual ones, also if they were picked by hand', () => {
+    expect(isUsual(usual, 'usual', 'usual')).toBe(true);
+    expect(isUsual(usual, 'night', 'drizzle')).toBe(true);
+    expect(isUsual(usual, 'usual', 'drizzle')).toBe(true);
+    expect(isUsual(usual, 'day', 'usual')).toBe(false);
+    expect(isUsual(usual, 'night', 'fog')).toBe(false);
+  });
+
+  it('never count for the records at random, not even when chance gives the usual ones', () => {
+    const settings = { hour: 'random', sky: 'random', difficulty: 'easy' } as const;
+    const profile = { ...defaultProfile('gl'), settings: { ...defaultProfile('gl').settings, ...settings } };
+    const lucky = setUpRace('peirao-vello', profile, () => 0);
+    expect(isUsual(usual, 'random', 'usual')).toBe(false);
+    expect(isUsual(usual, 'night', 'random')).toBe(false);
+    expect(HOURS[0]).toBe(lucky.hour);
+    expect(lucky.countsForRecords).toBe(false);
   });
 
   it('are written with their names, also when chance decides', () => {

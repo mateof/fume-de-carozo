@@ -72,7 +72,7 @@ describe.each(TRACK_IDS)('the world of %s', (id) => {
 
   it('has sand in the wind only where there are dunes', () => {
     for (const weather of WEATHERS) {
-      const { sand } = world.adapt(atmosphereOf('day', weather));
+      const { sand } = world.adapt(atmosphereOf('day', weather), 'day');
       expect(sand > 0).toBe(weather === 'wind' && HAS_DUNES[id]);
     }
   });

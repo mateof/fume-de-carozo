@@ -67,8 +67,8 @@ float lather = surf * (1.0 - smoothstep(swash - 0.14, swash + 0.05, vGroundWorld
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.72, 0.78, 0.76) * (0.7 + 0.5 * fineGround.g), lather);
 `;
 
-function createGroundMaterial(noise: Texture, surface: SurfaceUniforms, surf: number): MeshLambertMaterial {
-  const material = new MeshLambertMaterial({ vertexColors: true });
+function createGroundMaterial(noise: Texture, surface: SurfaceUniforms, { surf, terraced = false }: GroundLook): MeshLambertMaterial {
+  const material = new MeshLambertMaterial({ vertexColors: true, flatShading: terraced });
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, surface, { noiseMap: { value: noise }, surf: { value: surf } });
     shader.vertexShader = shader.vertexShader
@@ -118,9 +118,7 @@ export function* createTerrain(group: Group, options: TerrainOptions): Generator
     if (row % ROWS_PER_STEP === 0) yield row / rows;
     for (let column = 0; column < columns; column++) {
       const index = (row * columns + column) * 3;
-      const x = x0 + column * CELL;
-      const z = z0 + row * CELL;
-      const near = landscape.proximity(x, z);
+      const { x, z, near } = landscape.settle(x0 + column * CELL, z0 + row * CELL);
       const y = landscape.height(x, z, near);
       const wild = landscape.wildness(x, z);
       groundColor(plan.ground, wild, y, color);
@@ -152,7 +150,7 @@ export function* createTerrain(group: Group, options: TerrainOptions): Generator
   geometry.setAttribute('wild', new Float32BufferAttribute(wilds, 1));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
-  const material = createGroundMaterial(noise, surface, plan.ground.surf);
+  const material = createGroundMaterial(noise, surface, plan.ground);
   const mesh = new Mesh(geometry, material);
   mesh.receiveShadow = true;
   group.add(mesh);

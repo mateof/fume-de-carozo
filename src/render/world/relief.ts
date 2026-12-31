@@ -2,11 +2,25 @@ import { lerp, smoothstep } from '../../sim/math';
 
 export const SEA_BED = -3;
 
+export interface RoadProximity {
+  clearance: number;
+  y: number;
+  x: number;
+  z: number;
+}
+
+export interface SettledPoint {
+  x: number;
+  z: number;
+  near: RoadProximity;
+}
+
 export interface Relief {
   wildness(x: number, z: number): number;
   shore(x: number, z: number): number;
   bank?(x: number, z: number): number;
-  natural(x: number, z: number, wild: number, shore: number): number;
+  natural(x: number, z: number, wild: number, shore: number, near: RoadProximity): number;
+  settle?(x: number, z: number, near: RoadProximity): SettledPoint;
 }
 
 function hash(x: number, z: number): number {

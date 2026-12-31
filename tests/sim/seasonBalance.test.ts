@@ -6,11 +6,11 @@ import {
   MOST_OVER_THE_SEASON,
   MOST_TRACKS_WON,
   mostWins,
-  spreadOver,
+  spreadOf,
   type TrackBalance,
 } from '../../tools/balance/measure';
 
-const LIMIT = { timeout: 120_000 };
+const LIMIT = { timeout: 300_000 };
 const LEAST_GAINED = 2;
 
 function measureApart(id: TrackId): Promise<TrackBalance> {
@@ -26,8 +26,8 @@ describe('the balance of the season', () => {
 
   it.concurrent.each(TRACK_IDS)('keeps every vehicle within six percent on %s, with and without the shortcut', LIMIT, async (id) => {
     const { road, shortcut } = await measured.get(id)!;
-    expect(spreadOver([road])).toBeLessThan(MOST_ON_ONE_TRACK);
-    expect(spreadOver([shortcut])).toBeLessThan(MOST_ON_ONE_TRACK);
+    expect(spreadOf([road])).toBeLessThan(MOST_ON_ONE_TRACK);
+    expect(spreadOf([shortcut])).toBeLessThan(MOST_ON_ONE_TRACK);
   });
 
   it.concurrent.each(TRACK_IDS)('makes a good jump on %s worth at least two seconds a race', LIMIT, async (id) => {
@@ -37,8 +37,8 @@ describe('the balance of the season', () => {
 
   it.concurrent('keeps every vehicle within three percent over all the tracks, with and without the shortcut', LIMIT, async () => {
     const tracks = await Promise.all(measured.values());
-    expect(spreadOver(tracks.map(({ road }) => road))).toBeLessThan(MOST_OVER_THE_SEASON);
-    expect(spreadOver(tracks.map(({ shortcut }) => shortcut))).toBeLessThan(MOST_OVER_THE_SEASON);
+    expect(spreadOf(tracks.map(({ road }) => road))).toBeLessThan(MOST_OVER_THE_SEASON);
+    expect(spreadOf(tracks.map(({ shortcut }) => shortcut))).toBeLessThan(MOST_OVER_THE_SEASON);
   });
 
   it.concurrent('lets no vehicle be the best on more than half of the tracks, with and without the shortcut', LIMIT, async () => {

@@ -45,3 +45,19 @@ describe.each(TRACK_IDS)('Landscape of %s', (id) => {
     }
   });
 });
+
+it('raises the vineyards of Socalcos in steps as tall as a car around the road, and lowers them towards the canyon', () => {
+  const { main } = buildTrack(TRACKS.socalcos);
+  const landscape = new Landscape(buildTrack(TRACKS.socalcos), WORLD_PLANS.socalcos.relief);
+  const climbAt = (distance: number, side: number): number[] => {
+    const heights = [5.8, 13, 21, 29].map((out) => {
+      const { halfWidth } = pointAt(main, distance, 0);
+      const { x, z } = pointAt(main, distance, side * (halfWidth + main.verge + out));
+      return landscape.height(x, z);
+    });
+    return heights.slice(1).map((height, index) => height - heights[index]);
+  };
+  for (const rise of climbAt(1150, 1)) expect(rise).toBeGreaterThan(2);
+  for (const rise of climbAt(1150, -1)) expect(rise).toBeGreaterThan(2);
+  for (const rise of climbAt(850, 1).slice(0, 2)) expect(rise).toBeLessThan(-1.5);
+});

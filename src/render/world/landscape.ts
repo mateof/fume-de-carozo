@@ -1,11 +1,6 @@
 import { lerp, smoothstep } from '../../sim/math';
 import type { Track } from '../../sim/track/types';
-import type { Relief } from './relief';
-
-export interface RoadProximity {
-  clearance: number;
-  y: number;
-}
+import type { Relief, RoadProximity, SettledPoint } from './relief';
 
 const QUAY_EDGE = 8;
 const CELL = 16;
@@ -63,7 +58,8 @@ class DiscGrid {
         }
       });
     }
-    return { clearance, y: this.discs[nearest].y };
+    const { x: roadX, y, z: roadZ } = this.discs[nearest];
+    return { clearance, y, x: roadX, z: roadZ };
   }
 
   private visitRing(column: number, row: number, ring: number, visit: (disc: number) => void): void {
@@ -120,9 +116,14 @@ export class Landscape {
     return this.relief.shore(x, z);
   }
 
+  settle(x: number, z: number): SettledPoint {
+    const near = this.proximity(x, z);
+    return this.relief.settle?.(x, z, near) ?? { x, z, near };
+  }
+
   height(x: number, z: number, near = this.proximity(x, z)): number {
     const wild = this.wildness(x, z);
-    const natural = this.relief.natural(x, z, wild, this.shore(x, z));
+    const natural = this.relief.natural(x, z, wild, this.shore(x, z), near);
     const reach = this.relief.bank?.(x, z) ?? lerp(5, 24, wild);
     return lerp(near.y - 0.4, natural, smoothstep(1.5, 1.5 + reach, near.clearance));
   }

@@ -1,5 +1,6 @@
 import { Group, InstancedMesh, type Material, Mesh, Points, type Texture } from 'three';
 import { HAS_DUNES } from '../../atmosphere/choices';
+import type { HourId } from '../../atmosphere/hours';
 import type { RaceConditions, RaceState } from '../../sim/types';
 import type { Track } from '../../sim/track/types';
 import type { Atmosphere } from '../atmosphere/looks';
@@ -121,8 +122,8 @@ export class World {
     return this.parts.props;
   }
 
-  adapt(atmosphere: Atmosphere): Atmosphere {
-    const own = this.plan.adapt?.(atmosphere) ?? atmosphere;
+  adapt(atmosphere: Atmosphere, hour: HourId): Atmosphere {
+    const own = this.plan.adapt?.(atmosphere, hour) ?? atmosphere;
     return HAS_DUNES[this.track.definition.id] ? own : { ...own, sand: 0 };
   }
 

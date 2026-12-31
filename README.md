@@ -6,6 +6,8 @@
 
 ## Galego
 
+**[Xogar no navegador](https://mateof.github.io/fume-de-carozo/)**
+
 Carreiras vistas desde arriba por seis pistas, de Galicia á Habana, con doce vehículos, de noite ou de día e con calquera ceo. Con derrapes, turbo, saltos, aceite e un atallo que cruza a auga. Xógase no navegador, con teclado, mando ou pantalla táctil.
 
 «A fume de carozo» é ir a toda velocidade.
@@ -36,7 +38,7 @@ O trazado inspírase en sitios reais, pero non os copia. A primeira vez que corr
 
 #### Hora e ceo
 
-Na pista, no menú, elixes tamén a hora (noite, amencer, día ou solpor) e o ceo (despexado, chuvia miúda, treboada, néboa, neve ou vento). O ceo cambia o agarre, e a treboada deixa pozas. Con vento, a frecha «Refacho» avisa de onde vai empuxar. «Habitual» é o propio de cada pista e «Ao chou» sorteao. Só as carreiras con hora e ceo habituais contan para as mellores marcas, que se gardan por pista e dificultade.
+Na pista, no menú, elixes tamén a hora (noite, amencer, día ou solpor) e o ceo (despexado, chuvia miúda, treboada, néboa, neve ou vento con area nas pistas con dunas). O ceo cambia o agarre, e a treboada deixa pozas. Con vento, a frecha «Refacho» avisa de onde vai empuxar. «Habitual» é o propio de cada pista e «Ao chou» sorteao. Só as carreiras con hora e ceo habituais contan para as mellores marcas, que se gardan por pista e dificultade: tamén se os elixes a man, pero non ao chou.
 
 ### Controis
 
@@ -109,6 +111,8 @@ A portada e a icona debúxaas o propio xogo: con `npm run dev`, abre `/tools/cov
 
 ## Español
 
+**[Jugar en el navegador](https://mateof.github.io/fume-de-carozo/)**
+
 Carreras vistas desde arriba por seis pistas, de Galicia a La Habana, con doce vehículos, de noche o de día y con cualquier cielo. Con derrapes, turbo, saltos, aceite y un atajo que cruza el agua. Se juega en el navegador, con teclado, mando o pantalla táctil.
 
 «A fume de carozo» es ir a toda velocidad.
@@ -139,7 +143,7 @@ El trazado se inspira en sitios reales, pero no los copia. La primera vez que co
 
 #### Hora y cielo
 
-En la pista, en el menú, eliges también la hora (noche, amanecer, día o atardecer) y el cielo (despejado, lluvia fina, tormenta, niebla, nieve o viento). El cielo cambia el agarre, y la tormenta deja charcos. Con viento, la flecha «Ráfaga» avisa de hacia dónde va a empujar. «Habitual» es lo propio de cada pista y «Al azar» lo sortea. Solo las carreras con hora y cielo habituales cuentan para las mejores marcas, que se guardan por pista y dificultad.
+En la pista, en el menú, eliges también la hora (noche, amanecer, día o atardecer) y el cielo (despejado, lluvia fina, tormenta, niebla, nieve o viento, con arena en las pistas con dunas). El cielo cambia el agarre, y la tormenta deja charcos. Con viento, la flecha «Ráfaga» avisa de hacia dónde va a empujar. «Habitual» es lo propio de cada pista y «Al azar» lo sortea. Solo las carreras con hora y cielo habituales cuentan para las mejores marcas, que se guardan por pista y dificultad: también si los eliges a mano, pero no al azar.
 
 ### Controles
 
@@ -212,6 +216,8 @@ La portada y el icono los dibuja el propio juego: con `npm run dev`, abre `/tool
 
 ## English
 
+**[Play in the browser](https://mateof.github.io/fume-de-carozo/)**
+
 Top-down racing on six tracks, from Galicia to Havana, with twelve vehicles, by night or day and under any sky. With drifts, turbo, jumps, oil and a shortcut across the water. It runs in the browser with keyboard, gamepad or touch.
 
 "A fume de carozo" is Galician for going flat out.
@@ -242,7 +248,7 @@ The layouts are inspired by real places, not copied from them. The first time yo
 
 #### Time and sky
 
-On the track screen, from the menu, you also choose the time (night, dawn, day or sunset) and the sky (clear, drizzle, storm, fog, snow or wind). The sky changes the grip, and storms leave puddles. In wind, the "Gust" arrow warns which way it will push. "Usual" is each track's own and "Random" draws one. Only races with the usual time and sky count for best times, which are kept for each track and difficulty.
+On the track screen, from the menu, you also choose the time (night, dawn, day or sunset) and the sky (clear, drizzle, storm, fog, snow or wind, sandy on the tracks with dunes). The sky changes the grip, and storms leave puddles. In wind, the "Gust" arrow warns which way it will push. "Usual" is each track's own and "Random" draws one. Only races with the usual time and sky count for best times, which are kept for each track and difficulty: also when you pick them by hand, but not at random.
 
 ### Controls
 

@@ -47,50 +47,55 @@ export function raceAlone(
   return { time: race.cars[0].finishedAt ?? Infinity, falls };
 }
 
-export type VehicleShares = Record<VehicleId, number>;
-
-export function timesOfVehicles(track: Track, routes: Routes, skill: DriverSkill, seed: number): number[][] {
-  return WEATHERS.map((weather) => VEHICLES.map((vehicle) => raceAlone(track, routes, vehicle, weather, skill, seed).time));
-}
+export type TimeShares = Map<VehicleId, number>;
 
 function mean(values: number[]): number {
   return values.reduce((sum, value) => sum + value, 0) / values.length;
 }
 
-function sharesOf(times: number[][]): VehicleShares {
-  const shares = VEHICLES.map((vehicle, index) => [vehicle, mean(times.map((field) => field[index] / mean(field)))]);
-  return Object.fromEntries(shares) as VehicleShares;
+function timesIn(track: Track, routes: Routes, skill: DriverSkill, weather: WeatherId, seed: number): number[] {
+  return VEHICLES.map((vehicle) => raceAlone(track, routes, vehicle, weather, skill, seed).time);
 }
 
-export function sharesOfVehicles(track: Track, routes: Routes, skill: DriverSkill, seed: number): VehicleShares {
-  return sharesOf(timesOfVehicles(track, routes, skill, seed));
+function sharesOf(times: number[]): TimeShares {
+  const average = mean(times);
+  return new Map(VEHICLES.map((vehicle, index) => [vehicle, times[index] / average]));
+}
+
+export function sharesIn(track: Track, routes: Routes, skill: DriverSkill, weather: WeatherId, seed: number): TimeShares {
+  return sharesOf(timesIn(track, routes, skill, weather, seed));
+}
+
+function averageOf(measures: readonly TimeShares[]): TimeShares {
+  return new Map(VEHICLES.map((vehicle) => [vehicle, mean(measures.map((shares) => shares.get(vehicle) ?? Infinity))]));
+}
+
+export function spreadOf(measures: readonly TimeShares[]): number {
+  const averages = [...averageOf(measures).values()];
+  return Math.max(...averages) - Math.min(...averages);
+}
+
+export function mostWins(tracks: readonly TimeShares[]): { vehicle: VehicleId; wins: number } {
+  const winners = tracks.map((shares) => VEHICLES.reduce((best, vehicle) => (shares.get(vehicle)! < shares.get(best)! ? vehicle : best)));
+  const wins = VEHICLES.map((vehicle) => ({ vehicle, wins: winners.filter((winner) => winner === vehicle).length }));
+  return wins.reduce((most, each) => (each.wins > most.wins ? each : most));
 }
 
 export interface TrackBalance {
-  road: VehicleShares;
-  shortcut: VehicleShares;
+  road: TimeShares;
+  shortcut: TimeShares;
   gained: number;
 }
 
 export function balanceOf(id: TrackId, seed: number): TrackBalance {
   const track = buildTrack(TRACKS[id]);
   const routes = buildRoutes(track);
-  const road = timesOfVehicles(track, routes, PILOTS.average, seed);
-  const shortcut = timesOfVehicles(track, routes, PILOTS.averageJumping, seed);
-  return { road: sharesOf(road), shortcut: sharesOf(shortcut), gained: mean(road.flat()) - mean(shortcut.flat()) };
-}
-
-export function spreadOver(tracks: VehicleShares[]): number {
-  const means = VEHICLES.map((vehicle) => tracks.reduce((sum, shares) => sum + shares[vehicle], 0) / tracks.length);
-  return Math.max(...means) - Math.min(...means);
-}
-
-export function mostWins(tracks: VehicleShares[]): { vehicle: VehicleId; wins: number } {
-  const winners = tracks.map((shares) => VEHICLES.reduce((best, vehicle) => (shares[vehicle] < shares[best] ? vehicle : best)));
-  const wins = VEHICLES.map((vehicle) => ({ vehicle, wins: winners.filter((winner) => winner === vehicle).length }));
-  return wins.reduce((most, each) => (each.wins > most.wins ? each : most));
-}
-
-export function spreadBetweenVehicles(track: Track, routes: Routes, skill: DriverSkill, seed: number): number {
-  return spreadOver([sharesOfVehicles(track, routes, skill, seed)]);
+  const timesOf = (skill: DriverSkill): number[][] => WEATHERS.map((weather) => timesIn(track, routes, skill, weather, seed));
+  const road = timesOf(PILOTS.average);
+  const shortcut = timesOf(PILOTS.averageJumping);
+  return {
+    road: averageOf(road.map(sharesOf)),
+    shortcut: averageOf(shortcut.map(sharesOf)),
+    gained: mean(road.flat()) - mean(shortcut.flat()),
+  };
 }

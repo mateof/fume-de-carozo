@@ -17,6 +17,7 @@ import { createChoice } from '../choice';
 import { conditionsText, recordsText, skyTexts } from '../conditionsText';
 import { button, element, icon, ICONS, setText } from '../dom';
 import { createPicker } from '../picker';
+import { createScrollArea, createScrollRow } from '../scrollArea';
 
 export interface CourseActions {
   choose(change: { track?: TrackId; hour?: HourChoice; sky?: SkyChoice; difficulty?: Difficulty }): void;
@@ -58,6 +59,7 @@ export class CourseScreen {
   private readonly race = recordLine();
   private readonly lap = recordLine();
   private readonly tracks;
+  private readonly trackRow;
   private readonly hour;
   private readonly sky;
   private readonly difficulty;
@@ -65,6 +67,7 @@ export class CourseScreen {
   constructor(actions: CourseActions) {
     this.thumbnails = Object.fromEntries(TRACK_IDS.map((id) => [id, element('canvas')])) as Record<TrackId, HTMLCanvasElement>;
     this.tracks = createPicker('track', TRACK_IDS, 'strip tracks scrolls', (id) => this.thumbnails[id], (track) => actions.choose({ track }));
+    this.trackRow = createScrollRow('track-strip', this.tracks.root);
     this.hour = createChoice('hour', HOUR_CHOICES, 'compact hours', (hour) => actions.choose({ hour }));
     this.sky = createChoice('sky', SKY_CHOICES, 'compact skies', (sky) => actions.choose({ sky }));
     this.difficulty = createChoice('difficulty', DIFFICULTIES, 'difficulty', (difficulty) =>
@@ -78,23 +81,17 @@ export class CourseScreen {
       element(
         'div',
         { class: 'course-body' },
+        button('secondary back', () => actions.back(), icon(ICONS.left), this.backText),
         element(
           'div',
           { class: 'course-about' },
-          button('secondary back', () => actions.back(), icon(ICONS.left), this.backText),
           element('div', { class: 'course-name' }, this.title, this.info, this.conditions),
           this.map,
           element('dl', { class: 'records' }, ...records),
-        ),
-        this.tracks.root,
-        element(
-          'div',
-          { class: 'course-choices' },
-          this.hour.root,
-          this.sky.root,
           this.note,
-          this.difficulty.root,
         ),
+        this.trackRow.root,
+        createScrollArea('course-choices', this.hour.root, this.sky.root, this.difficulty.root),
         element('div', { class: 'course-start' }, this.start),
       ),
     );
@@ -110,7 +107,7 @@ export class CourseScreen {
     setText(this.title, TRACK_NAMES[track]);
     setText(this.info, `${view.place} · ${Math.round(view.length)} m · ${view.laps} ${messages.laps}`);
     setText(this.conditions, conditionsText(messages, track, view.usual, hour, sky));
-    setText(this.note, recordsText(messages, hour, sky));
+    setText(this.note, recordsText(messages, view.usual, hour, sky));
     setText(this.backText, messages.back);
     setText(this.raceText, messages.race);
     this.hour.translate(messages.hour, messages);
@@ -122,6 +119,7 @@ export class CourseScreen {
     );
     this.tracks.translate(messages.track, TRACK_NAMES);
     this.tracks.set(track);
+    this.trackRow.show(this.tracks.chosen()?.parentElement);
     this.hour.set(hour);
     this.sky.set(sky);
     this.difficulty.set(view.difficulty);
